@@ -1,0 +1,30 @@
+# 수집 데이터는 Google Drive로 공유
+data/raw/
+data/processed/
+*.npy
+*.npz
+*.h5
+*.pkl
+*.pt
+*.onnx
+
+# ESP-IDF
+build/
+sdkconfig
+sdkconfig.old
+managed_components/
+dependencies.lock
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# 기타
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.env
