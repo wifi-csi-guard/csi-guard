@@ -1,0 +1,23 @@
+menu "csi-guard receiver"
+
+    config CSI_GUARD_PI_IP
+        string "Pi (or PC) IPv4 address"
+        default "192.168.50.207"
+        help
+            Where CSI and HEARTBEAT messages are sent. Give the Pi a fixed DHCP lease.
+
+    config CSI_GUARD_PI_PORT
+        int "Pi UDP port"
+        default 5005
+
+    config CSI_GUARD_RX_ID
+        int "Receiver id"
+        range 1 3
+        default 1
+
+    config CSI_GUARD_PING_HZ
+        int "Ping rate to the router (CSI per second)"
+        range 1 1000
+        default 100
+
+endmenu

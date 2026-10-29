@@ -9,6 +9,7 @@ Reads `CSI_DATA,...` lines from the serial port, keeps the router's HE frames
     python firmware/tools/csi_live.py --port COM4
     python firmware/tools/csi_live.py --port COM4 --save run1.txt   # also keep raw lines
     python firmware/tools/csi_live.py --file run1.txt --png out.png  # offline, no window
+    python firmware/tools/csi_live.py --udp 5005                     # wireless, from firmware/rx_collector
 
 Close `idf.py monitor` first; only one program can hold the port.
 """
@@ -58,10 +59,20 @@ class Buffer:
         self.amp = collections.deque(maxlen=n)
         self.arrivals = collections.deque(maxlen=5000)
         self.rssi = 0
+        self.wraps = 0
 
     def add(self, t_us: int, rssi: int, amp: np.ndarray):
         with self.lock:
-            self.t.append(t_us / 1e6)
+            t = (t_us + self.wraps * 2**32) / 1e6
+            if self.t and t < self.t[-1] - 2**31 / 1e6:  # u32 µs counter wrapped (~71.6 min)
+                self.wraps += 1
+                t += 2**32 / 1e6
+            elif self.t and t < self.t[-1] - 1.0:  # board rebooted: start over
+                self.t.clear()
+                self.amp.clear()
+                self.wraps = 0
+                t = t_us / 1e6
+            self.t.append(t)
             self.amp.append(amp)
             self.arrivals.append(time.monotonic())
             self.rssi = rssi
@@ -100,6 +111,48 @@ def read_serial(port: str, baud: int, buf: Buffer, mac: str | None, save_path: s
         out.close()
 
 
+def read_udp(port: int, buf: Buffer, stop: threading.Event, stats: dict):
+    """SPEC v1.1 messages from firmware/rx_collector. Counts seq gaps as lost messages."""
+    import socket
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo root, for protocol/
+    from protocol.codec import CsiFlags, CsiPacket, DecodeError, Heartbeat, decode
+
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 20)
+    sock.bind(("0.0.0.0", port))
+    sock.settimeout(0.5)
+    last_seq = {}
+    while not stop.is_set():
+        try:
+            data, _ = sock.recvfrom(2048)
+        except socket.timeout:
+            continue
+        try:
+            msg = decode(data)
+        except DecodeError:
+            stats["bad"] += 1
+            continue
+        prev = last_seq.get(msg.rx_id)
+        if prev is not None:
+            gap = (msg.seq - prev - 1) & 0xFFFFFFFF
+            if gap < 100_000:  # larger means a reboot or a late packet, not loss
+                stats["lost"] += gap
+        last_seq[msg.rx_id] = msg.seq
+        if isinstance(msg, Heartbeat):
+            stats["hb"] = msg
+        elif isinstance(msg, CsiPacket):
+            if not msg.flags & CsiFlags.VALID:
+                stats["invalid"] += 1
+            raw = np.asarray(msg.csi, dtype=np.float32)
+            amp = np.hypot(raw[1::2], raw[0::2])  # [imag, real]
+            if msg.flags & CsiFlags.FIRST_WORD_INVALID:
+                amp[:2] = np.nan
+            buf.add(msg.esp_time_us, msg.rssi, amp)
+
+
 def motion_index(t: np.ndarray, amp: np.ndarray, win_s: float = 0.5):
     """Per frame: mean over subcarriers of std/mean over the trailing window.
 
@@ -121,7 +174,7 @@ def motion_index(t: np.ndarray, amp: np.ndarray, win_s: float = 0.5):
     return out
 
 
-def draw(fig, axes, t, amp, rate, rssi, seconds):
+def draw(fig, axes, t, amp, rate, rssi, seconds, extra=""):
     ax_h, ax_m = axes
     t = t - t[-1]  # seconds before now
     keep = t >= -seconds
@@ -136,7 +189,7 @@ def draw(fig, axes, t, amp, rate, rssi, seconds):
     ax_m.set_ylim(0, 0.3)
     ax_m.set_ylabel("motion index")
     ax_m.set_xlabel("seconds (0 = now)")
-    fig.suptitle(f"router HE CSI  {rate:.0f} frames/s  RSSI {rssi} dBm  {amp.shape[1]} subcarriers")
+    fig.suptitle(f"router HE CSI  {rate:.0f} frames/s  RSSI {rssi} dBm  {amp.shape[1]} subcarriers{extra}")
 
 
 def main():
@@ -148,9 +201,10 @@ def main():
     ap.add_argument("--seconds", type=float, default=10.0, help="time span shown")
     ap.add_argument("--save", help="append raw CSI_DATA lines to this file")
     ap.add_argument("--png", help="with --file: write one image and exit")
+    ap.add_argument("--udp", type=int, metavar="PORT", help="receive SPEC messages from firmware/rx_collector, e.g. 5005")
     args = ap.parse_args()
-    if not args.port and not args.file:
-        ap.error("give --port or --file")
+    if not (args.port or args.file or args.udp):
+        ap.error("give --port, --udp or --file")
 
     if args.png:
         import matplotlib
@@ -159,12 +213,15 @@ def main():
 
     buf = Buffer(n=int(args.seconds * 600))  # room for 500 /s
     stop = threading.Event()
+    stats = {"lost": 0, "bad": 0, "invalid": 0, "hb": None}
     if args.file:
         with open(args.file, encoding="utf-8", errors="replace") as fh:
             for line in fh:
                 r = parse_line(line, args.mac)
                 if r:
                     buf.add(*r)
+    elif args.udp:
+        threading.Thread(target=read_udp, daemon=True, args=(args.udp, buf, stop, stats)).start()
     else:
         threading.Thread(target=read_serial, daemon=True,
                          args=(args.port, args.baud, buf, args.mac, args.save, stop)).start()
@@ -189,10 +246,16 @@ def main():
     try:
         while plt.fignum_exists(fig.number):
             t, amp, rate, rssi = buf.snapshot()
+            extra = ""
+            if args.udp:
+                hb = stats["hb"]
+                extra = f"\nUDP lost {stats['lost']}  invalid {stats['invalid']}  bad {stats['bad']}"
+                if hb:
+                    extra += f"  | ESP sent {hb.csi_count} dropped {hb.drop_count} up {hb.uptime_s}s"
             if t is not None and len(t) > 1:
-                draw(fig, axes, t, amp, rate, rssi, args.seconds)
+                draw(fig, axes, t, amp, rate, rssi, args.seconds, extra)
             else:
-                fig.suptitle(f"waiting for router HE CSI on {args.port} ...")
+                fig.suptitle(f"waiting for router HE CSI on {args.port or f'UDP {args.udp}'} ...{extra}")
             plt.pause(0.2)
     finally:
         stop.set()

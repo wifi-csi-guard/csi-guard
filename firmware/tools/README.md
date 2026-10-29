@@ -41,6 +41,7 @@ pip install -e ".[tools]"                                   # pyserial, matplotl
 python firmware/tools/csi_live.py --port COM4               # 실시간 창
 python firmware/tools/csi_live.py --port COM4 --save run1.txt   # 원본 줄도 저장
 python firmware/tools/csi_live.py --file run1.txt --png out.png # 저장한 것 다시 그리기
+python firmware/tools/csi_live.py --udp 5005                # rx_collector 펌웨어에서 무선으로
 ```
 
 - `idf.py monitor`를 먼저 닫는다 (포트는 한 프로그램만 연다).
