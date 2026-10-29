@@ -67,7 +67,8 @@ class Buffer:
             if self.t and t < self.t[-1] - 2**31 / 1e6:  # u32 µs counter wrapped (~71.6 min)
                 self.wraps += 1
                 t += 2**32 / 1e6
-            elif self.t and t < self.t[-1] - 1.0:  # board rebooted: start over
+            elif self.t and (t < self.t[-1] - 1.0 or amp.shape != self.amp[-1].shape):
+                # board rebooted, or now sends another format (other router): start over
                 self.t.clear()
                 self.amp.clear()
                 self.wraps = 0

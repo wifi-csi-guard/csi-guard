@@ -1,27 +1,39 @@
-// csi-guard receiver: ping the router, take CSI from its HE replies, send it to the Pi over UDP.
-// Message format: protocol/SPEC.md (v1.1). Why these Wi-Fi settings: firmware/README.md.
+// csi-guard receiver: ping the router, take CSI from its replies, send it to the Pi over UDP.
+// Message format: protocol/SPEC.md. Why these Wi-Fi settings: firmware/README.md.
+//
+// Wi-Fi credentials live in NVS; type `wifi <ssid> <password>` on the USB console to change them.
+// The Pi is found by its HELLO broadcast. Each second one status line is printed.
+#include <stdio.h>
 #include <string.h>
 
 #include "freertos/FreeRTOS.h"
+#include "freertos/event_groups.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "esp_console.h"
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_netif.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "esp_wifi_he_types.h"
 #include "lwip/inet.h"
 #include "lwip/sockets.h"
+#include "nvs.h"
 #include "nvs_flash.h"
 #include "ping/ping_sock.h"
-#include "protocol_examples_common.h"
 
 #include "csi_packet.h"
 
-#define HE20_CSI_LEN 490  // 245 subcarriers x [imag, real] i8
+#define CSI_MAX_LEN  512  // HE20 is 490 bytes; longer frames are counted and dropped
 #define QUEUE_LEN    64   // ~0.6 s at 100 /s
+#define LOCK_FRAMES  100  // router frames looked at before choosing the format to send
+#define N_FORMATS    12   // RX_BB_FORMAT_* values are below this
+#define NO_FORMAT    0xFF
+#define WIFI_GOT_IP  BIT0
+#define NVS_NS       "csiguard"
 
 static const char *TAG = "rx_collector";
 
@@ -30,34 +42,110 @@ typedef struct {
     int8_t rssi;
     int8_t noise_floor;
     uint8_t channel;
+    uint8_t bandwidth_mhz;
+    uint8_t ltf_type;
     uint8_t flags;
-    int8_t csi[HE20_CSI_LEN];
+    uint16_t len;
+    int8_t csi[CSI_MAX_LEN];
 } csi_item_t;
 
 static QueueHandle_t s_queue;
+static EventGroupHandle_t s_wifi_events;
 static uint8_t s_bssid[6];
-static uint32_t s_queue_drops;  // written by the Wi-Fi task (CSI callback)
-static uint32_t s_send_fails;   // written by the sender task
-static uint32_t s_csi_sent;     // written by the sender task
-static uint32_t s_seq;          // CSI and HEARTBEAT share it (SPEC), sender task only
+
+// Written by the Wi-Fi task (CSI callback); per-second ones are read and reset by the status line.
+static volatile uint32_t s_fmt_count[N_FORMATS];  // router frames per rx format, this second
+static volatile uint32_t s_other_mac, s_too_long, s_queue_drops;
+static volatile uint8_t s_lock_fmt = NO_FORMAT;
+static volatile uint16_t s_lock_len;
+static uint16_t s_cand_len[N_FORMATS], s_cand_count[N_FORMATS];
+static uint32_t s_cand_total;
+
+static volatile uint32_t s_ping_ok, s_ping_lost;  // ping task, this second
+static uint32_t s_send_fails, s_csi_sent;         // sender task
+static uint32_t s_seq;                            // CSI and HEARTBEAT share it (SPEC), sender task only
+
+static const char *fmt_name(uint8_t f)
+{
+    static const char *names[N_FORMATS] = {"11b", "legacy", "HT", "VHT", "HE-SU", "HE-MU",
+                                           "HE-ERSU", "HE-TB", "?", "?", "?", "VHT-MU"};
+    return f < N_FORMATS ? names[f] : "?";
+}
+
+static uint8_t ltf_of(uint8_t fmt)
+{
+    if (fmt == RX_BB_FORMAT_HT) {
+        return CSI_LTF_HT;
+    }
+    if (fmt == RX_BB_FORMAT_VHT || fmt == RX_BB_FORMAT_VHT_MU) {
+        return CSI_LTF_VHT;
+    }
+    return CSI_LTF_HE;
+}
+
+// Routers differ (Wi-Fi 6 -> HE, older -> HT/VHT), and the Pi needs one subcarrier count per
+// receiver, so send only the format (and length) the router used most in the first frames.
+static void choose_format(uint8_t fmt, uint16_t len)
+{
+    if (s_cand_count[fmt] == 0) {
+        s_cand_len[fmt] = len;
+    }
+    if (len != s_cand_len[fmt]) {
+        return;
+    }
+    s_cand_count[fmt]++;
+    if (++s_cand_total < LOCK_FRAMES) {
+        return;
+    }
+    uint8_t best = 0;
+    for (uint8_t f = 1; f < N_FORMATS; f++) {
+        if (s_cand_count[f] > s_cand_count[best]) {
+            best = f;
+        }
+    }
+    s_lock_len = s_cand_len[best];
+    s_lock_fmt = best;  // last: the callback reads it
+}
 
 // Runs in the Wi-Fi task: filter and copy only, never block or send here.
 static void csi_cb(void *ctx, wifi_csi_info_t *info)
 {
     const wifi_pkt_rx_ctrl_t *rx = &info->rx_ctrl;
-    if (memcmp(info->mac, s_bssid, 6) != 0 || rx->cur_bb_format != RX_BB_FORMAT_HE_SU ||
-        info->len != HE20_CSI_LEN) {
-        return;  // other stations, beacons (12-bit LLTF), other formats
+    if (memcmp(info->mac, s_bssid, 6) != 0) {
+        s_other_mac++;
+        return;
+    }
+    uint8_t fmt = rx->cur_bb_format;
+    if (fmt >= N_FORMATS) {
+        return;
+    }
+    s_fmt_count[fmt]++;
+    if (fmt == RX_BB_FORMAT_11B || fmt == RX_BB_FORMAT_11G) {
+        return;  // C5 gives 12-bit LLTF here, not i8 (SPEC): never sent
+    }
+    if (info->len > CSI_MAX_LEN) {
+        s_too_long++;
+        return;
+    }
+    if (s_lock_fmt == NO_FORMAT) {
+        choose_format(fmt, info->len);
+        return;
+    }
+    if (fmt != s_lock_fmt || info->len != s_lock_len) {
+        return;
     }
     csi_item_t item = {
         .esp_time_us = rx->timestamp,
         .rssi = rx->rssi,
         .noise_floor = rx->noise_floor,
         .channel = rx->channel,
+        .bandwidth_mhz = rx->second ? 40 : 20,
+        .ltf_type = ltf_of(fmt),
         .flags = (rx->rx_channel_estimate_info_vld ? CSI_FLAG_VALID : 0) |
                  (info->first_word_invalid ? CSI_FLAG_FIRST_WORD_INVALID : 0),
+        .len = info->len,
     };
-    memcpy(item.csi, info->buf, HE20_CSI_LEN);
+    memcpy(item.csi, info->buf, info->len);
     if (xQueueSend(s_queue, &item, 0) != pdTRUE) {
         s_queue_drops++;
     }
@@ -86,9 +174,36 @@ static void send_heartbeat(int sock, const struct sockaddr_in *dst)
     wifi_ap_record_t ap;
     hb.ap_rssi = esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.rssi : 0;
     sendto(sock, &hb, sizeof(hb), 0, (const struct sockaddr *)dst, sizeof(*dst));
-    ESP_LOGI(TAG, "sent %lu CSI, dropped %lu (queue %lu, send %lu), ap_rssi %d",
-             (unsigned long)hb.csi_count, (unsigned long)hb.drop_count,
-             (unsigned long)s_queue_drops, (unsigned long)s_send_fails, hb.ap_rssi);
+}
+
+// One line per second: what the router sends, what we forward, and where.
+static void log_status(const struct sockaddr_in *dst, uint32_t sent_this_s)
+{
+    char formats[96] = "";
+    size_t n = 0;
+    for (uint8_t f = 0; f < N_FORMATS; f++) {
+        uint32_t c = s_fmt_count[f];
+        s_fmt_count[f] = 0;
+        if (c && n < sizeof(formats)) {
+            n += snprintf(formats + n, sizeof(formats) - n, " %s=%lu", fmt_name(f), (unsigned long)c);
+        }
+    }
+    uint32_t other = s_other_mac, ok = s_ping_ok, lost = s_ping_lost;
+    s_other_mac = s_ping_ok = s_ping_lost = 0;
+
+    char sending[48];
+    if (s_lock_fmt == NO_FORMAT) {
+        snprintf(sending, sizeof(sending), "choosing format (%lu/%d)", (unsigned long)s_cand_total, LOCK_FRAMES);
+    } else {
+        snprintf(sending, sizeof(sending), "%s %u sub", fmt_name(s_lock_fmt), s_lock_len / 2);
+    }
+    char to[24] = "waiting for HELLO";
+    if (dst->sin_addr.s_addr) {
+        inet_ntop(AF_INET, &dst->sin_addr, to, sizeof(to));
+    }
+    ESP_LOGI(TAG, "router/s:%s | other MACs %lu | send %s | ping ok %lu lost %lu | sent %lu/s, dropped %lu | -> %s",
+             n ? formats : " none", (unsigned long)other, sending, (unsigned long)ok, (unsigned long)lost,
+             (unsigned long)sent_this_s, (unsigned long)(s_queue_drops + s_send_fails + s_too_long), to);
 }
 
 // Pi broadcasts HELLO every second (SPEC); follow the IP it comes from. True if it changed.
@@ -111,7 +226,7 @@ static bool poll_hello(int sock, struct sockaddr_in *dst)
     return changed;
 }
 
-// Owns the sockets and seq: drains the queue and sends a HEARTBEAT every second.
+// Owns the sockets and seq: drains the queue, sends a HEARTBEAT and a status line every second.
 static void sender_task(void *arg)
 {
     int sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_IP);
@@ -128,29 +243,30 @@ static void sender_task(void *arg)
         .sin_addr.s_addr = htonl(INADDR_ANY),
     };
     bind(hello_sock, (struct sockaddr *)&hello_addr, sizeof(hello_addr));
-    ESP_LOGI(TAG, "rx_id %d, waiting for HELLO on port %d%s", CONFIG_CSI_GUARD_RX_ID, CSI_PROTO_HELLO_PORT,
-             dst.sin_addr.s_addr ? " (fixed IP set, sending already)" : "");
 
-    static uint8_t pkt[sizeof(csi_msg_t) + HE20_CSI_LEN];
+    static uint8_t pkt[sizeof(csi_msg_t) + CSI_MAX_LEN];
     csi_msg_t *msg = (csi_msg_t *)pkt;
     csi_item_t item;
-    int64_t next_hb = esp_timer_get_time();
+    int64_t next_s = esp_timer_get_time() + 1000000;
+    uint32_t sent_at_last_s = 0;
 
     for (;;) {
         if (poll_hello(hello_sock, &dst)) {
             char ip[16];
             inet_ntop(AF_INET, &dst.sin_addr, ip, sizeof(ip));
-            ESP_LOGI(TAG, "HELLO from %s, sending there on port %d", ip, CONFIG_CSI_GUARD_PI_PORT);
+            ESP_LOGI(TAG, "HELLO from %s, sending there", ip);
         }
         int64_t now = esp_timer_get_time();
-        if (now >= next_hb) {
+        if (now >= next_s) {
             if (dst.sin_addr.s_addr) {
                 send_heartbeat(sock, &dst);
             }
-            next_hb += 1000000;
+            log_status(&dst, s_csi_sent - sent_at_last_s);
+            sent_at_last_s = s_csi_sent;
+            next_s += 1000000;
             continue;
         }
-        if (xQueueReceive(s_queue, &item, pdMS_TO_TICKS((next_hb - now) / 1000) + 1) != pdTRUE) {
+        if (xQueueReceive(s_queue, &item, pdMS_TO_TICKS((next_s - now) / 1000) + 1) != pdTRUE) {
             continue;
         }
         if (!dst.sin_addr.s_addr) {
@@ -161,12 +277,12 @@ static void sender_task(void *arg)
         msg->rssi = item.rssi;
         msg->noise_floor = item.noise_floor;
         msg->channel = item.channel;
-        msg->bandwidth_mhz = 20;
-        msg->ltf_type = CSI_LTF_HE;
+        msg->bandwidth_mhz = item.bandwidth_mhz;
+        msg->ltf_type = item.ltf_type;
         msg->flags = item.flags;
-        msg->n_sub = HE20_CSI_LEN / 2;
-        memcpy(msg->csi, item.csi, HE20_CSI_LEN);
-        if (sendto(sock, pkt, sizeof(pkt), 0, (struct sockaddr *)&dst, sizeof(dst)) < 0) {
+        msg->n_sub = item.len / 2;
+        memcpy(msg->csi, item.csi, item.len);
+        if (sendto(sock, pkt, sizeof(csi_msg_t) + item.len, 0, (struct sockaddr *)&dst, sizeof(dst)) < 0) {
             s_send_fails++;
         } else {
             s_csi_sent++;
@@ -202,6 +318,9 @@ static void csi_start(void)
     ESP_ERROR_CHECK(esp_wifi_set_csi(true));
 }
 
+static void on_ping_ok(esp_ping_handle_t hdl, void *args) { s_ping_ok++; }
+static void on_ping_lost(esp_ping_handle_t hdl, void *args) { s_ping_lost++; }
+
 static void ping_start(void)
 {
     esp_netif_ip_info_t ip;
@@ -216,7 +335,7 @@ static void ping_start(void)
     cfg.target_addr.type = ESP_IPADDR_TYPE_V4;
     cfg.target_addr.u_addr.ip4.addr = ip.gw.addr;
 
-    esp_ping_callbacks_t cbs = {0};
+    esp_ping_callbacks_t cbs = {.on_ping_success = on_ping_ok, .on_ping_timeout = on_ping_lost};
     esp_ping_handle_t ping;
     ESP_ERROR_CHECK(esp_ping_new_session(&cfg, &cbs, &ping));
     ESP_ERROR_CHECK(esp_ping_start(ping));
@@ -224,20 +343,127 @@ static void ping_start(void)
              CONFIG_CSI_GUARD_PING_HZ);
 }
 
+// ---- Wi-Fi credentials: NVS, falling back to menuconfig defaults ----
+
+static void load_credentials(char *ssid, size_t ssid_len, char *pass, size_t pass_len)
+{
+    strlcpy(ssid, CONFIG_CSI_GUARD_WIFI_SSID, ssid_len);
+    strlcpy(pass, CONFIG_CSI_GUARD_WIFI_PASSWORD, pass_len);
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) {
+        return;  // nothing saved yet
+    }
+    size_t n = ssid_len;
+    if (nvs_get_str(h, "ssid", ssid, &n) == ESP_OK) {
+        n = pass_len;
+        if (nvs_get_str(h, "pass", pass, &n) != ESP_OK) {
+            pass[0] = '\0';
+        }
+    }
+    nvs_close(h);
+}
+
+static int cmd_wifi(int argc, char **argv)
+{
+    if (argc < 2 || argc > 3) {
+        printf("usage: wifi <ssid> [password]    (spaces: wifi \"My WiFi\" \"my pass\")\n");
+        return 1;
+    }
+    if (strlen(argv[1]) > 32 || (argc == 3 && strlen(argv[2]) > 64)) {
+        printf("ssid max 32, password max 64 characters\n");
+        return 1;
+    }
+    nvs_handle_t h;
+    ESP_ERROR_CHECK(nvs_open(NVS_NS, NVS_READWRITE, &h));
+    ESP_ERROR_CHECK(nvs_set_str(h, "ssid", argv[1]));
+    ESP_ERROR_CHECK(nvs_set_str(h, "pass", argc == 3 ? argv[2] : ""));
+    ESP_ERROR_CHECK(nvs_commit(h));
+    nvs_close(h);
+    printf("saved Wi-Fi \"%s\", restarting\n", argv[1]);
+    fflush(stdout);
+    vTaskDelay(pdMS_TO_TICKS(200));
+    esp_restart();
+    return 0;
+}
+
+static void console_start(void)
+{
+    esp_console_repl_t *repl = NULL;
+    esp_console_repl_config_t repl_cfg = ESP_CONSOLE_REPL_CONFIG_DEFAULT();
+    repl_cfg.prompt = "csi-guard>";
+    esp_console_dev_usb_serial_jtag_config_t dev_cfg = ESP_CONSOLE_DEV_USB_SERIAL_JTAG_CONFIG_DEFAULT();
+    ESP_ERROR_CHECK(esp_console_new_repl_usb_serial_jtag(&dev_cfg, &repl_cfg, &repl));
+    const esp_console_cmd_t cmd = {
+        .command = "wifi",
+        .help = "Save the Wi-Fi to join and restart: wifi <ssid> [password]",
+        .func = cmd_wifi,
+    };
+    ESP_ERROR_CHECK(esp_console_cmd_register(&cmd));
+    ESP_ERROR_CHECK(esp_console_start_repl(repl));
+}
+
+static void wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
+{
+    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
+        esp_wifi_connect();
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_CONNECTED) {
+        memcpy(s_bssid, ((wifi_event_sta_connected_t *)data)->bssid, sizeof(s_bssid));
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        xEventGroupClearBits(s_wifi_events, WIFI_GOT_IP);
+        esp_wifi_connect();  // keep trying; the driver paces the attempts
+    } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
+        xEventGroupSetBits(s_wifi_events, WIFI_GOT_IP);
+    }
+}
+
+static void wifi_start(const char *ssid, const char *pass)
+{
+    esp_netif_create_default_wifi_sta();
+    wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
+    ESP_ERROR_CHECK(esp_wifi_init(&init));
+    ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, wifi_event, NULL));
+    ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, wifi_event, NULL));
+
+    wifi_config_t cfg = {0};
+    strlcpy((char *)cfg.sta.ssid, ssid, sizeof(cfg.sta.ssid));
+    strlcpy((char *)cfg.sta.password, pass, sizeof(cfg.sta.password));
+    cfg.sta.threshold.authmode = pass[0] ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;  // WPA2 or better
+    cfg.sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
+    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &cfg));
+    ESP_ERROR_CHECK(esp_wifi_start());
+    ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));  // modem sleep makes rx timestamps imprecise
+}
+
 void app_main(void)
 {
-    ESP_ERROR_CHECK(nvs_flash_init());
+    esp_err_t err = nvs_flash_init();
+    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        err = nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(err);
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
-    ESP_ERROR_CHECK(example_connect());
-    ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));  // modem sleep makes rx timestamps imprecise
+    console_start();  // first, so `wifi` works even when joining fails
 
-    wifi_ap_record_t ap;
-    ESP_ERROR_CHECK(esp_wifi_sta_get_ap_info(&ap));
-    memcpy(s_bssid, ap.bssid, sizeof(s_bssid));
-    ESP_LOGI(TAG, "router " MACSTR ", channel %d", MAC2STR(s_bssid), ap.primary);
+    char ssid[33], pass[65];
+    load_credentials(ssid, sizeof(ssid), pass, sizeof(pass));
+    if (!ssid[0]) {
+        ESP_LOGW(TAG, "no Wi-Fi saved. Type: wifi <ssid> <password>");
+        return;  // the console keeps running
+    }
+    ESP_LOGI(TAG, "rx_id %d, joining \"%s\" (to change: wifi <ssid> <password>)", CONFIG_CSI_GUARD_RX_ID, ssid);
 
+    s_wifi_events = xEventGroupCreate();
     s_queue = xQueueCreate(QUEUE_LEN, sizeof(csi_item_t));
+    wifi_start(ssid, pass);
+    if (!(xEventGroupWaitBits(s_wifi_events, WIFI_GOT_IP, pdFALSE, pdTRUE, pdMS_TO_TICKS(20000)) & WIFI_GOT_IP)) {
+        ESP_LOGW(TAG, "cannot join \"%s\" yet, still trying. Other network? Type: wifi <ssid> <password>", ssid);
+        xEventGroupWaitBits(s_wifi_events, WIFI_GOT_IP, pdFALSE, pdTRUE, portMAX_DELAY);
+    }
+    ESP_LOGI(TAG, "joined, router " MACSTR, MAC2STR(s_bssid));
+
     xTaskCreate(sender_task, "csi_sender", 4096, NULL, 5, NULL);
     csi_start();
     ping_start();
