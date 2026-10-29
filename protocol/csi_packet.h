@@ -7,10 +7,12 @@
 #define CSI_PROTO_MAGIC 0xC51A
 #define CSI_PROTO_VERSION 1
 #define CSI_PROTO_UDP_PORT 5005
+#define CSI_PROTO_HELLO_PORT 5006  // Pi -> ESP broadcast: "send to my IP"
 
 enum csi_msg_type {
     CSI_MSG_CSI = 1,
     CSI_MSG_HEARTBEAT = 2,
+    CSI_MSG_HELLO = 3,  // Pi -> ESP, header only
 };
 
 enum csi_rate_mode {
