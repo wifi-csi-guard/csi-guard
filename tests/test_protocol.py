@@ -7,7 +7,7 @@ from pi.common.frame import iq_to_complex
 from pi.common.timeutil import U32, WrapUnwrapper
 from pi.ingest.esp import EspFrameBuilder
 from protocol.codec import (
-    MAGIC, CsiFlags, CsiPacket, DecodeError, Heartbeat, LtfType, MsgType, RateMode, decode, encode,
+    MAGIC, CsiFlags, CsiPacket, DecodeError, Heartbeat, Hello, LtfType, MsgType, RateMode, decode, encode,
 )
 
 
@@ -42,6 +42,15 @@ def test_heartbeat_roundtrip():
     buf = encode(hb)
     assert len(buf) == 30
     assert decode(buf) == hb
+
+
+def test_hello_is_header_only_with_rx_id_zero():
+    buf = encode(Hello(seq=7))
+    assert len(buf) == 12
+    assert struct.unpack_from("<HBBBBHI", buf) == (MAGIC, 1, MsgType.HELLO, 0, 0, 0, 7)
+    assert decode(buf) == Hello(seq=7)
+    with pytest.raises(DecodeError):
+        decode(buf + b"\x00")
 
 
 def test_header_layout_matches_spec():

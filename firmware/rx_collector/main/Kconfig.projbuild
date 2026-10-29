@@ -1,10 +1,11 @@
 menu "csi-guard receiver"
 
     config CSI_GUARD_PI_IP
-        string "Pi (or PC) IPv4 address"
-        default "192.168.50.207"
+        string "Fixed Pi (or PC) IPv4 address (empty: find it by HELLO)"
+        default ""
         help
-            Where CSI and HEARTBEAT messages are sent. Give the Pi a fixed DHCP lease.
+            Leave empty: the Pi broadcasts HELLO every second and the receiver sends to
+            whichever IP that came from. Set only to send before any HELLO arrives.
 
     config CSI_GUARD_PI_PORT
         int "Pi UDP port"

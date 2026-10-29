@@ -111,14 +111,44 @@ def read_serial(port: str, baud: int, buf: Buffer, mac: str | None, save_path: s
         out.close()
 
 
-def read_udp(port: int, buf: Buffer, stop: threading.Event, stats: dict):
-    """SPEC v1.1 messages from firmware/rx_collector. Counts seq gaps as lost messages."""
-    import socket
+def _protocol():
     import sys
     from pathlib import Path
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo root, for protocol/
-    from protocol.codec import CsiFlags, CsiPacket, DecodeError, Heartbeat, decode
+    from protocol import codec
+    return codec
+
+
+def send_hello(addr: str, stop: threading.Event):
+    """Broadcast HELLO every second so receivers find this PC without an IP setting (SPEC v1.2)."""
+    import socket
+
+    codec = _protocol()
+    seq = 0
+    while not stop.is_set():
+        # Windows sends 255.255.255.255 out of one adapter only (often a WSL/VPN one), so send
+        # once from every local IPv4; re-read each time in case DHCP changed the address.
+        local = {a[4][0] for a in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)}
+        for ip in sorted(local - {"127.0.0.1"}):
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+                try:
+                    sock.bind((ip, 0))
+                    sock.sendto(codec.encode(codec.Hello(seq=seq)), (addr, codec.HELLO_PORT))
+                except OSError:
+                    pass  # adapter down or not broadcast-capable
+        seq += 1
+        stop.wait(1.0)
+
+
+def read_udp(port: int, buf: Buffer, stop: threading.Event, stats: dict):
+    """SPEC messages from firmware/rx_collector. Counts seq gaps as lost messages."""
+    import socket
+
+    codec = _protocol()
+    CsiFlags, CsiPacket, DecodeError, Heartbeat, decode = (
+        codec.CsiFlags, codec.CsiPacket, codec.DecodeError, codec.Heartbeat, codec.decode)
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 20)
@@ -202,6 +232,8 @@ def main():
     ap.add_argument("--save", help="append raw CSI_DATA lines to this file")
     ap.add_argument("--png", help="with --file: write one image and exit")
     ap.add_argument("--udp", type=int, metavar="PORT", help="receive SPEC messages from firmware/rx_collector, e.g. 5005")
+    ap.add_argument("--hello-to", default="255.255.255.255",
+                    help="with --udp: where to broadcast HELLO (e.g. 192.168.50.255 if several network adapters)")
     args = ap.parse_args()
     if not (args.port or args.file or args.udp):
         ap.error("give --port, --udp or --file")
@@ -222,6 +254,7 @@ def main():
                     buf.add(*r)
     elif args.udp:
         threading.Thread(target=read_udp, daemon=True, args=(args.udp, buf, stop, stats)).start()
+        threading.Thread(target=send_hello, daemon=True, args=(args.hello_to, stop)).start()
     else:
         threading.Thread(target=read_serial, daemon=True,
                          args=(args.port, args.baud, buf, args.mac, args.save, stop)).start()

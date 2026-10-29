@@ -91,7 +91,27 @@ static void send_heartbeat(int sock, const struct sockaddr_in *dst)
              (unsigned long)s_queue_drops, (unsigned long)s_send_fails, hb.ap_rssi);
 }
 
-// Owns the socket and seq: drains the queue and sends a HEARTBEAT every second.
+// Pi broadcasts HELLO every second (SPEC); follow the IP it comes from. True if it changed.
+static bool poll_hello(int sock, struct sockaddr_in *dst)
+{
+    csi_header_t h;
+    struct sockaddr_in from;
+    socklen_t from_len = sizeof(from);
+    bool changed = false;
+    while (recvfrom(sock, &h, sizeof(h), MSG_DONTWAIT, (struct sockaddr *)&from, &from_len) == sizeof(h)) {
+        from_len = sizeof(from);
+        if (h.magic != CSI_PROTO_MAGIC || h.version != CSI_PROTO_VERSION || h.msg_type != CSI_MSG_HELLO) {
+            continue;
+        }
+        if (dst->sin_addr.s_addr != from.sin_addr.s_addr) {
+            dst->sin_addr = from.sin_addr;
+            changed = true;
+        }
+    }
+    return changed;
+}
+
+// Owns the sockets and seq: drains the queue and sends a HEARTBEAT every second.
 static void sender_task(void *arg)
 {
     int sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_IP);
@@ -99,9 +119,17 @@ static void sender_task(void *arg)
         .sin_family = AF_INET,
         .sin_port = htons(CONFIG_CSI_GUARD_PI_PORT),
     };
-    inet_pton(AF_INET, CONFIG_CSI_GUARD_PI_IP, &dst.sin_addr);
-    ESP_LOGI(TAG, "sending to %s:%d as rx_id %d", CONFIG_CSI_GUARD_PI_IP, CONFIG_CSI_GUARD_PI_PORT,
-             CONFIG_CSI_GUARD_RX_ID);
+    inet_pton(AF_INET, CONFIG_CSI_GUARD_PI_IP, &dst.sin_addr);  // empty -> 0, wait for HELLO
+
+    int hello_sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_IP);
+    struct sockaddr_in hello_addr = {
+        .sin_family = AF_INET,
+        .sin_port = htons(CSI_PROTO_HELLO_PORT),
+        .sin_addr.s_addr = htonl(INADDR_ANY),
+    };
+    bind(hello_sock, (struct sockaddr *)&hello_addr, sizeof(hello_addr));
+    ESP_LOGI(TAG, "rx_id %d, waiting for HELLO on port %d%s", CONFIG_CSI_GUARD_RX_ID, CSI_PROTO_HELLO_PORT,
+             dst.sin_addr.s_addr ? " (fixed IP set, sending already)" : "");
 
     static uint8_t pkt[sizeof(csi_msg_t) + HE20_CSI_LEN];
     csi_msg_t *msg = (csi_msg_t *)pkt;
@@ -109,14 +137,24 @@ static void sender_task(void *arg)
     int64_t next_hb = esp_timer_get_time();
 
     for (;;) {
+        if (poll_hello(hello_sock, &dst)) {
+            char ip[16];
+            inet_ntop(AF_INET, &dst.sin_addr, ip, sizeof(ip));
+            ESP_LOGI(TAG, "HELLO from %s, sending there on port %d", ip, CONFIG_CSI_GUARD_PI_PORT);
+        }
         int64_t now = esp_timer_get_time();
         if (now >= next_hb) {
-            send_heartbeat(sock, &dst);
+            if (dst.sin_addr.s_addr) {
+                send_heartbeat(sock, &dst);
+            }
             next_hb += 1000000;
             continue;
         }
         if (xQueueReceive(s_queue, &item, pdMS_TO_TICKS((next_hb - now) / 1000) + 1) != pdTRUE) {
             continue;
+        }
+        if (!dst.sin_addr.s_addr) {
+            continue;  // nobody to send to yet; drop without counting
         }
         fill_header(&msg->hdr, CSI_MSG_CSI);
         msg->esp_time_us = item.esp_time_us;

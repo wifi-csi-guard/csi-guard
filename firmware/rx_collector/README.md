@@ -7,14 +7,14 @@
 ```powershell
 cd firmware\rx_collector
 idf.py set-target esp32c5
-idf.py menuconfig    # Example Connection Configuration: SSID/비밀번호, csi-guard receiver: Pi IP · rx_id
+idf.py menuconfig    # Example Connection Configuration: SSID/비밀번호, csi-guard receiver: rx_id
 idf.py build
 idf.py -p COM4 flash monitor
 ```
 
 | menuconfig `csi-guard receiver` | 기본값 |
 |---|---|
-| Pi (or PC) IPv4 address | `192.168.50.207` |
+| Fixed Pi (or PC) IPv4 address | 비움 (Pi/PC가 보내는 `HELLO`로 자동으로 찾는다) |
 | Pi UDP port | 5005 |
 | Receiver id | 1 (보드마다 1 · 2 · 3) |
 | Ping rate | 100 |
