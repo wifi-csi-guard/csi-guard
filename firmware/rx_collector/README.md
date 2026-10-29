@@ -24,7 +24,13 @@ idf.py -p COM4 flash monitor
 
 ## 공유기가 바뀌면 (재빌드 없음)
 
-USB로 PC에 꽂고 `idf.py -p COM4 monitor`에서 입력한다. 저장 후 재부팅해서 새 공유기로 연결한다.
+USB로 PC에 꽂고 (monitor는 닫고) 일반 PowerShell에서 실행한다. 이름 · 비밀번호를 묻고, 저장 → 재부팅 → 연결 성공/실패를 한 줄로 알려준다.
+
+```powershell
+.venv\Scripts\python firmware\tools\set_wifi.py COM4
+```
+
+`idf.py monitor`에서 직접 입력해도 된다 (상태 줄에 섞여도 영문 상태로 치고 Enter):
 
 ```
 csi-guard> wifi IT312-5G 비밀번호
