@@ -21,5 +21,7 @@ idf.py -p COM4 flash monitor
 
 받는 쪽: `python firmware/tools/csi_live.py --udp 5005` (화면) 또는 `python -m pi.ingest.server` (#3).
 
+2026-10-29 확인 (보드 1대, 5GHz 채널 161, PC는 같은 공유기에 Wi-Fi 연결): 100 frames/s, UDP 손실 0, 무효 0, 150초 동안 13620개 보내고 ESP 내부 버림 4개 (0.03%).
+
 - `esp_time_us`는 아직 ESP 로컬 시각이다. 수신기 3대 동기화(공유기 TSF)는 다음 단계.
 - `VALID` 플래그는 `rx_channel_estimate_info_vld`에서 온다. 실측에서 0이 나오면 Pi가 전부 버리므로 `csi_live.py` 제목의 `invalid` 수를 먼저 본다.
