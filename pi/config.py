@@ -25,3 +25,29 @@ class IngestConfig:
 
 
 DEFAULT_INGEST = IngestConfig()
+
+
+# Our 4 states, in report order. WiFall has no "empty".
+LABELS = ("empty", "moving", "still", "fall")
+
+
+@dataclass(frozen=True)
+class WindowConfig:
+    length_s: float = 2.0  # one decision looks at this much data (draft, to be decided together)
+    overlap: float = 0.5  # fraction shared with the next window
+    max_gap_fraction: float = 0.1  # drop windows with more missing rows than this
+    min_label_coverage: float = 0.5  # a window gets a label only if one label covers this much of it
+
+
+DEFAULT_WINDOW = WindowConfig()
+
+
+@dataclass(frozen=True)
+class EvalTargets:
+    """Deck targets checked by the evaluation report (Notion main 3.2)."""
+    accuracy: float = 0.90
+    fall_recall: float = 0.80
+    false_alarm_rate: float = 0.20  # non-fall windows predicted as fall
+
+
+DEFAULT_TARGETS = EvalTargets()
