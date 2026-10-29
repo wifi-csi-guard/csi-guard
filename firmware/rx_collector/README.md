@@ -41,7 +41,13 @@ csi-guard> wifi "My WiFi" "pass word"     # 공백이 있으면 따옴표
 
 ## 받는 PC/Pi
 
-`python firmware/tools/csi_live.py --udp 5005` (화면) 또는 `python -m pi.ingest.server` (#3). 둘 다 1초마다 `HELLO`를 뿌리고, ESP는 그것을 보낸 IP로 보낸다. 받는 쪽은 한 대만 켠다.
+`python firmware/tools/csi_live.py --udp 5005` (화면). 1초마다 `HELLO`를 뿌리고, ESP는 그것을 보낸 IP로 보낸다. 받는 쪽은 한 대만 켠다. (`pi.ingest.server`(#3)는 아직 `HELLO`를 보내지 않는다.)
+
+Windows는 처음 한 번 방화벽을 연다 (관리자 PowerShell). Python 허용 창에서 한쪽 네트워크 종류(공용/개인)만 고르면 다른 쪽 Wi-Fi에서 조용히 막힌다.
+
+```powershell
+New-NetFirewallRule -DisplayName "csi-guard UDP 5005" -Direction Inbound -Protocol UDP -LocalPort 5005 -Action Allow -Profile Private,Public
+```
 
 ## 시리얼 상태 줄 (1초마다)
 
@@ -55,9 +61,14 @@ router/s: legacy=4 HE-SU=100 | other MACs 12 | send HE-SU 245 sub | ping ok 100 
 | `ping ok`는 높은데 `router/s`가 `legacy`뿐 | 공유기 응답에서 CSI가 안 나옴 (형식 미지원) |
 | `send choosing format` 그대로 | 레거시 말고는 CSI가 100개도 안 들어옴 |
 | `-> waiting for HELLO` | PC/Pi 뷰어가 꺼져 있거나, 공유기가 기기 간 통신을 막음 |
-| `sent`는 100인데 PC가 못 받음 | PC 방화벽에서 Python 허용 |
+| `sent`는 100인데 PC가 못 받음 | PC 방화벽 (위 규칙) |
+| `ping ok 0 lost 50` | 공유기가 ping에 답하지 않음 (아이폰 핫스팟에서 확인). CSI도 0 |
 
 ## 확인 기록
 
 - 2026-10-29 (보드 1대, 5GHz 채널 161, PC는 같은 공유기에 Wi-Fi 연결, 고정 IP 버전): 100 frames/s, UDP 손실 0, 무효 0, 150초 동안 13620개 보내고 ESP 내부 버림 4개 (0.03%).
+- 2026-10-29 (Wi-Fi 저장 · HELLO · 형식 자동 선택 버전):
+  - `IT312-5G` (5GHz 161): HE-SU 245개 100/s, ping 손실 0, HELLO로 PC를 찾아 100/s 전송
+  - `IT312-2.4G`로 잡혔을 때도 HE-SU 245개 100/s
+  - 아이폰 핫스팟 (5GHz 161): Wi-Fi 저장 · 연결, HELLO 수신(기기 간 통신 됨)은 됐지만 **ping 응답 0 → CSI 0**. 해결안: ping이 안 될 때 PC/Pi가 ESP로 작은 패킷을 보내 공유기가 전달하게 한다 (미구현)
 - `esp_time_us`는 아직 ESP 로컬 시각이다. 수신기 3대 동기화(공유기 TSF)는 다음 단계.
