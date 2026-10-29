@@ -31,3 +31,18 @@ idf.py -p COM4 flash
 | Component config → ESP-STDIO → Channel for console output | USB Serial/JTAG Controller (보드를 내장 USB로 연결할 때) |
 
 출력은 시리얼(921600)로 `CSI_DATA,...` 한 줄씩. 공유기 HE 프레임은 `rx_format=4`, `len=490`(서브캐리어 245개).
+
+## `csi_live.py` — 실시간 CSI 보기
+
+위 펌웨어의 시리얼 출력을 읽어 공유기 HE 프레임만 그린다: 서브캐리어 × 시간 진폭 히트맵, 움직임 지수(0.5초 창의 std/mean 평균), 초당 프레임 수.
+
+```powershell
+pip install -e ".[tools]"                                   # pyserial, matplotlib
+python firmware/tools/csi_live.py --port COM4               # 실시간 창
+python firmware/tools/csi_live.py --port COM4 --save run1.txt   # 원본 줄도 저장
+python firmware/tools/csi_live.py --file run1.txt --png out.png # 저장한 것 다시 그리기
+```
+
+- `idf.py monitor`를 먼저 닫는다 (포트는 한 프로그램만 연다).
+- 포트를 열 때 보드를 리셋하지 않는다 (DTR/RTS를 내린 채 연다).
+- 2026-10-29 확인: COM4에서 99.8 frames/s, 화면 갱신 1회 약 160ms.

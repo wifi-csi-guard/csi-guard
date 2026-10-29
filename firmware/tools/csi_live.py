@@ -1,0 +1,202 @@
+"""Live CSI viewer for the patched esp-csi csi_recv_router example (ESP32-C5).
+
+Reads `CSI_DATA,...` lines from the serial port, keeps the router's HE frames
+(rx_format 4, 245 subcarriers) and draws:
+  - amplitude heatmap, subcarrier x time (last --seconds)
+  - motion index: how much the amplitude moves within the last 0.5 s
+  - received frames per second in the title
+
+    python firmware/tools/csi_live.py --port COM4
+    python firmware/tools/csi_live.py --port COM4 --save run1.txt   # also keep raw lines
+    python firmware/tools/csi_live.py --file run1.txt --png out.png  # offline, no window
+
+Close `idf.py monitor` first; only one program can hold the port.
+"""
+from __future__ import annotations
+
+import argparse
+import collections
+import threading
+import time
+
+import numpy as np
+
+HE_FORMAT = "4"
+HE_LEN = 490  # bytes = 245 subcarriers x [imag, real]
+
+
+def parse_line(line: str, mac: str | None = None):
+    """CSI_DATA line -> (esp_time_us, rssi, amplitude[245]) or None if not a router HE frame.
+
+    C5 columns: type,seq,mac,rssi,rate,noise_floor,fft_gain,agc_gain,channel,
+    local_timestamp,sig_len,rx_format,len,first_word,data
+    """
+    if not line.startswith("CSI_DATA,"):
+        return None
+    f = line.rstrip().split(",", 14)
+    if len(f) < 15 or f[11] != HE_FORMAT or f[12] != str(HE_LEN) or (mac and f[2] != mac):
+        return None
+    try:
+        raw = np.array(f[14].strip('"[]').split(","), dtype=np.int16)
+    except ValueError:
+        return None  # line cut or merged with another print
+    if raw.size != HE_LEN:
+        return None
+    raw = raw.astype(np.float32)
+    amp = np.hypot(raw[1::2], raw[0::2])  # [imag, real] per subcarrier
+    if f[13] == "1":
+        amp[:2] = np.nan  # first 4 bytes invalid
+    return int(f[9]), int(f[3]), amp
+
+
+class Buffer:
+    """Thread-safe ring of recent frames plus arrival times for the rate."""
+
+    def __init__(self, n: int):
+        self.lock = threading.Lock()
+        self.t = collections.deque(maxlen=n)
+        self.amp = collections.deque(maxlen=n)
+        self.arrivals = collections.deque(maxlen=5000)
+        self.rssi = 0
+
+    def add(self, t_us: int, rssi: int, amp: np.ndarray):
+        with self.lock:
+            self.t.append(t_us / 1e6)
+            self.amp.append(amp)
+            self.arrivals.append(time.monotonic())
+            self.rssi = rssi
+
+    def snapshot(self):
+        with self.lock:
+            if not self.amp:
+                return None, None, 0.0, 0
+            now = time.monotonic()
+            rate = sum(1 for a in self.arrivals if now - a <= 1.0)
+            return np.array(self.t), np.stack(self.amp), float(rate), self.rssi
+
+
+def read_serial(port: str, baud: int, buf: Buffer, mac: str | None, save_path: str | None, stop: threading.Event):
+    import serial
+
+    out = open(save_path, "a", encoding="utf-8") if save_path else None
+    s = serial.Serial(baudrate=baud, timeout=0.5)
+    s.dtr = s.rts = False  # opening with DTR/RTS toggling resets the C5; keep it running
+    s.port = port
+    s.open()
+    pending = b""
+    with s:
+        while not stop.is_set():
+            # readline() reads byte by byte and falls behind ~230 KB/s of CSI text
+            pending += s.read(max(1, s.in_waiting))
+            *lines, pending = pending.split(b"\n")
+            for raw in lines:
+                line = raw.decode("utf-8", "replace")
+                if out and line.startswith("CSI_DATA,"):
+                    out.write(line + "\n")
+                r = parse_line(line, mac)
+                if r:
+                    buf.add(*r)
+    if out:
+        out.close()
+
+
+def motion_index(t: np.ndarray, amp: np.ndarray, win_s: float = 0.5):
+    """Per frame: mean over subcarriers of std/mean over the trailing window.
+
+    ponytail: window is a fixed frame count from the median spacing, so it stretches
+    while the rate changes (50 <-> 500 /s); use a time-based window if that matters.
+    """
+    out = np.full(len(t), np.nan)
+    if len(t) < 6:
+        return out
+    k = max(5, int(round(win_s / np.median(np.diff(t)))))
+    if len(t) <= k:
+        return out
+    a = np.nan_to_num(amp[:, np.isfinite(amp).all(0)]).astype(np.float64)
+    c1 = np.cumsum(np.vstack([np.zeros(a.shape[1]), a]), 0)
+    c2 = np.cumsum(np.vstack([np.zeros(a.shape[1]), a * a]), 0)
+    mean = (c1[k:] - c1[:-k]) / k
+    var = np.maximum((c2[k:] - c2[:-k]) / k - mean * mean, 0)
+    out[k - 1:] = (np.sqrt(var) / (mean + 1e-6)).mean(1)
+    return out
+
+
+def draw(fig, axes, t, amp, rate, rssi, seconds):
+    ax_h, ax_m = axes
+    t = t - t[-1]  # seconds before now
+    keep = t >= -seconds
+    t, amp = t[keep], amp[keep]
+    ax_h.clear()
+    ax_h.imshow(amp.T, aspect="auto", origin="lower", cmap="viridis", interpolation="nearest",
+                extent=[t[0], 0, 0, amp.shape[1]], vmin=0, vmax=np.nanpercentile(amp, 99))
+    ax_h.set_ylabel("subcarrier")
+    ax_m.clear()
+    ax_m.plot(t, motion_index(t, amp), lw=1)
+    ax_m.set_xlim(-seconds, 0)
+    ax_m.set_ylim(0, 0.3)
+    ax_m.set_ylabel("motion index")
+    ax_m.set_xlabel("seconds (0 = now)")
+    fig.suptitle(f"router HE CSI  {rate:.0f} frames/s  RSSI {rssi} dBm  {amp.shape[1]} subcarriers")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--port", help="serial port, e.g. COM4")
+    ap.add_argument("--baud", type=int, default=921600)
+    ap.add_argument("--file", help="read saved CSI_DATA lines instead of a port")
+    ap.add_argument("--mac", help="only frames from this MAC (default: any HE frame)")
+    ap.add_argument("--seconds", type=float, default=10.0, help="time span shown")
+    ap.add_argument("--save", help="append raw CSI_DATA lines to this file")
+    ap.add_argument("--png", help="with --file: write one image and exit")
+    args = ap.parse_args()
+    if not args.port and not args.file:
+        ap.error("give --port or --file")
+
+    if args.png:
+        import matplotlib
+        matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    buf = Buffer(n=int(args.seconds * 600))  # room for 500 /s
+    stop = threading.Event()
+    if args.file:
+        with open(args.file, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                r = parse_line(line, args.mac)
+                if r:
+                    buf.add(*r)
+    else:
+        threading.Thread(target=read_serial, daemon=True,
+                         args=(args.port, args.baud, buf, args.mac, args.save, stop)).start()
+
+    fig, axes = plt.subplots(2, 1, figsize=(11, 7), sharex=True, gridspec_kw={"height_ratios": [3, 1]})
+
+    if args.file:
+        t, amp, _, rssi = buf.snapshot()
+        if t is None:
+            raise SystemExit("no router HE frames in file")
+        rate = (len(t) - 1) / (t[-1] - t[0]) if len(t) > 1 else 0.0
+        draw(fig, axes, t, amp, rate, rssi, args.seconds)
+        if args.png:
+            fig.savefig(args.png, dpi=90)
+            print(f"{len(t)} frames, {rate:.0f}/s -> {args.png}")
+            return
+        plt.show()
+        return
+
+    plt.ion()
+    plt.show()
+    try:
+        while plt.fignum_exists(fig.number):
+            t, amp, rate, rssi = buf.snapshot()
+            if t is not None and len(t) > 1:
+                draw(fig, axes, t, amp, rate, rssi, args.seconds)
+            else:
+                fig.suptitle(f"waiting for router HE CSI on {args.port} ...")
+            plt.pause(0.2)
+    finally:
+        stop.set()
+
+
+if __name__ == "__main__":
+    main()
