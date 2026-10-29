@@ -45,11 +45,16 @@ class CvResult:
 
 
 def cross_validate(ws: WindowSet, make_model: Callable[[], Classifier], splits: Iterable[Split],
-                   labels=LABELS) -> CvResult:
-    """Trains a fresh model per fold and tests it on the held-out persons."""
+                   labels=LABELS, groups: np.ndarray | None = None) -> CvResult:
+    """Trains a fresh model per fold and tests it on the held-out persons.
+
+    `groups` is what must not appear on both sides (default: person). Pass
+    clip ids only for a deliberate same-person comparison.
+    """
+    groups = ws.person if groups is None else groups
     folds = []
     for name, train, test in splits:
-        assert_no_leak(ws.person, train, test)
+        assert_no_leak(groups, train, test)
         model = make_model().fit(ws.x[train], ws.y[train])
         pred = model.predict(ws.x[test])
         folds.append(FoldResult(name, len(train), report(ws.y[test], pred, labels)))

@@ -18,6 +18,8 @@
 python -m pi.eval.run_wifall                    # 한 명씩 빼기 (10 folds)
 python -m pi.eval.run_wifall --kfold 5          # 사람 5묶음
 python -m pi.eval.run_wifall --window 1.5 --overlap 0.5
+python -m pi.eval.run_wifall --model cnn         # 딥러닝 (torch 필요)
+python -m pi.eval.run_wifall --same-person       # 비교용: 클립 단위 분할, 같은 사람이 양쪽에 섞임
 ```
 
 창은 `data/processed/`에 캐시된다(Git 제외). 설정값은 `pi/config.py`의 `WindowConfig` · `EvalTargets` · `LABELS`.

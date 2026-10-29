@@ -18,7 +18,13 @@ from pi.eval.evaluate import cross_validate
 from pi.eval.metrics import format_report
 from pi.eval.split import group_kfold, leave_one_group_out
 
-MODELS = {"baseline": baseline.NearestCentroid}
+
+def _cnn():
+    from pi.models.deep.cnn import CnnClassifier  # needs torch: pip install -e ".[deep]"
+    return CnnClassifier()
+
+
+MODELS = {"baseline": baseline.NearestCentroid, "cnn": _cnn}
 
 
 def load_windows(root: str, cache: Path, cfg: WindowConfig) -> WindowSet:
@@ -39,6 +45,8 @@ def main() -> None:
     ap.add_argument("--cache", default="data/processed/wifall_windows.npz")
     ap.add_argument("--model", choices=sorted(MODELS), default="baseline")
     ap.add_argument("--kfold", type=int, help="k person folds instead of leave-one-person-out")
+    ap.add_argument("--same-person", action="store_true",
+                    help="5 folds of whole clips, persons shared (comparison only, overstates accuracy)")
     ap.add_argument("--window", type=float, default=DEFAULT_WINDOW.length_s, help="window length (s)")
     ap.add_argument("--overlap", type=float, default=DEFAULT_WINDOW.overlap)
     args = ap.parse_args()
@@ -52,14 +60,22 @@ def main() -> None:
     for person, c in sorted(ws.counts().items()):
         print(f"  {person}: " + ", ".join(f"{k}={v}" for k, v in sorted(c.items())))
 
-    splits = group_kfold(ws.person, args.kfold) if args.kfold else leave_one_group_out(ws.person)
-    res = cross_validate(ws, MODELS[args.model], splits)
+    groups, how = ws.person, "사람 단위"
+    if args.same_person:
+        groups, how = ws.clip.astype(str), "클립 단위(같은 사람 포함, 비교용)"
+        splits = group_kfold(groups, 5)
+    else:
+        splits = group_kfold(ws.person, args.kfold) if args.kfold else leave_one_group_out(ws.person)
+    t = time.perf_counter()
+    res = cross_validate(ws, MODELS[args.model], splits, groups=groups)
     print()
     for f in res.folds:
         r = f.report
+        if args.same_person:
+            continue
         print(f"  test {f.name:>12}: n={r.n:4d}  acc={r.accuracy:.3f}  fall_recall={r.fall_recall:.3f}  false_alarm={r.false_alarm_rate:.3f}")
     print()
-    print(format_report(res.total, title=f"[{args.model}] WiFall, 사람 단위 교차검증 ({len(res.folds)} folds)"))
+    print(format_report(res.total, title=f"[{args.model}] WiFall, {how} 교차검증 ({len(res.folds)} folds, {time.perf_counter() - t:.0f}s)"))
 
 
 if __name__ == "__main__":
