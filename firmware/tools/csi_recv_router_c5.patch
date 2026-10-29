@@ -1,0 +1,114 @@
+diff --git a/examples/get-started/csi_recv_router/main/app_main.c b/examples/get-started/csi_recv_router/main/app_main.c
+index 128f7e8..723ec21 100644
+--- a/examples/get-started/csi_recv_router/main/app_main.c
++++ b/examples/get-started/csi_recv_router/main/app_main.c
+@@ -33,7 +33,8 @@
+ #include "ping/ping_sock.h"
+ 
+ #include "protocol_examples_common.h"
+-#include "esp_csi_gain_ctrl.h"
++// csi-guard: esp_csi_gain_ctrl ships no prebuilt lib for IDF 6.1 yet, gain control disabled
++// #include "esp_csi_gain_ctrl.h"
+ 
+ #define CONFIG_SEND_FREQUENCY      100
+ #if CONFIG_IDF_TARGET_ESP32C5 || CONFIG_IDF_TARGET_ESP32C61
+@@ -42,7 +43,7 @@
+ #define CONFIG_FORCE_GAIN                   0
+ 
+ #if CONFIG_IDF_TARGET_ESP32S3 || CONFIG_IDF_TARGET_ESP32C3 || CONFIG_IDF_TARGET_ESP32C5 || CONFIG_IDF_TARGET_ESP32C6 || CONFIG_IDF_TARGET_ESP32C61
+-#define CONFIG_GAIN_CONTROL                 1
++#define CONFIG_GAIN_CONTROL                 0
+ #endif
+ 
+ #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 0, 0)
+@@ -58,9 +59,10 @@ static void wifi_csi_rx_cb(void *ctx, wifi_csi_info_t *info)
+         return;
+     }
+ 
+-    if (memcmp(info->mac, ctx, 6)) {
+-        return;
+-    }
++    // csi-guard: BSSID filter disabled while diagnosing; ping replies may carry the router's LAN MAC
++    // if (memcmp(info->mac, ctx, 6)) {
++    //     return;
++    // }
+ 
+     const wifi_pkt_rx_ctrl_t *rx_ctrl = &info->rx_ctrl;
+     static int s_count = 0;
+@@ -137,11 +139,11 @@ static void wifi_csi_init()
+         .acquire_csi_force_lltf   = CSI_FORCE_LLTF,
+         .acquire_csi_ht20         = true,
+         .acquire_csi_ht40         = true,
+-        .acquire_csi_vht          = false,
+-        .acquire_csi_su           = false,
+-        .acquire_csi_mu           = false,
+-        .acquire_csi_dcm          = false,
+-        .acquire_csi_beamformed   = false,
++        .acquire_csi_vht          = true,   // csi-guard: capture every format while diagnosing rate
++        .acquire_csi_su           = true,   // csi-guard: Wi-Fi 6 router answers pings in HE SU
++        .acquire_csi_mu           = true,
++        .acquire_csi_dcm          = true,
++        .acquire_csi_beamformed   = true,   // csi-guard: Wi-Fi 6 APs beamform unicast to the station
+         .acquire_csi_he_stbc_mode = 2,
+         .val_scale_cfg            = 0,
+         .dump_ack_en              = false,
+@@ -175,11 +177,33 @@ static void wifi_csi_init()
+ #endif
+     static wifi_ap_record_t s_ap_info = {0};
+     ESP_ERROR_CHECK(esp_wifi_sta_get_ap_info(&s_ap_info));
++    // csi-guard: promiscuous before CSI, as in Scwan/esp32c5-csi-examples
++    const wifi_promiscuous_filter_t promis_filter = { .filter_mask = WIFI_PROMIS_FILTER_MASK_ALL };
++    ESP_ERROR_CHECK(esp_wifi_set_promiscuous_filter(&promis_filter));
++    ESP_ERROR_CHECK(esp_wifi_set_promiscuous(true));
+     ESP_ERROR_CHECK(esp_wifi_set_csi_config(&csi_config));
+     ESP_ERROR_CHECK(esp_wifi_set_csi_rx_cb(wifi_csi_rx_cb, s_ap_info.bssid));
+     ESP_ERROR_CHECK(esp_wifi_set_csi(true));
+ }
+ 
++// csi-guard: count ping replies so we can tell router rate-limiting from CSI filtering
++static uint32_t s_ping_ok, s_ping_lost;
++
++static void ping_tally(bool ok)
++{
++    if (ok) {
++        s_ping_ok++;
++    } else {
++        s_ping_lost++;
++    }
++    if ((s_ping_ok + s_ping_lost) % 100 == 0) {
++        ets_printf("PING_STATS,ok=%lu,lost=%lu\n", (unsigned long)s_ping_ok, (unsigned long)s_ping_lost);
++    }
++}
++
++static void on_ping_success(esp_ping_handle_t hdl, void *args) { ping_tally(true); }
++static void on_ping_timeout(esp_ping_handle_t hdl, void *args) { ping_tally(false); }
++
+ static esp_err_t wifi_ping_router_start()
+ {
+     static esp_ping_handle_t ping_handle = NULL;
+@@ -187,6 +211,7 @@ static esp_err_t wifi_ping_router_start()
+     esp_ping_config_t ping_config = ESP_PING_DEFAULT_CONFIG();
+     ping_config.count             = 0;
+     ping_config.interval_ms       = 1000 / CONFIG_SEND_FREQUENCY;
++    ping_config.timeout_ms        = 20;  // csi-guard: default 1000 ms stalls the loop when a reply is lost
+     ping_config.task_stack_size   = 3072;
+     ping_config.data_size         = 1;
+ 
+@@ -196,7 +221,7 @@ static esp_err_t wifi_ping_router_start()
+     ping_config.target_addr.u_addr.ip4.addr = ip4_addr_get_u32(&local_ip.gw);
+     ping_config.target_addr.type = ESP_IPADDR_TYPE_V4;
+ 
+-    esp_ping_callbacks_t cbs = { 0 };
++    esp_ping_callbacks_t cbs = { .on_ping_success = on_ping_success, .on_ping_timeout = on_ping_timeout };
+     esp_ping_new_session(&ping_config, &cbs, &ping_handle);
+     esp_ping_start(ping_handle);
+ 
+diff --git a/examples/get-started/csi_recv_router/main/idf_component.yml b/examples/get-started/csi_recv_router/main/idf_component.yml
+index 7f4789b..c755891 100644
+--- a/examples/get-started/csi_recv_router/main/idf_component.yml
++++ b/examples/get-started/csi_recv_router/main/idf_component.yml
+@@ -1,4 +1,3 @@
+ ## IDF Component Manager Manifest File
+ dependencies:
+   idf: ">=4.4.1"
+-  esp_csi_gain_ctrl: ">=0.1.4"
