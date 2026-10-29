@@ -28,6 +28,15 @@ def test_csi_roundtrip():
     assert decode(buf) == pkt
 
 
+def test_c5_he20_frame_fits_one_message():
+    # ESP32-C5 HE20 ping reply: 245 subcarriers, full i8 range (SPEC v1.1)
+    csi = [-128, 127] * 245
+    pkt = make_packet(csi=csi, channel=161, ltf_type=LtfType.HE)
+    buf = encode(pkt)
+    assert len(buf) == 514
+    assert decode(buf) == pkt
+
+
 def test_heartbeat_roundtrip():
     hb = Heartbeat(rx_id=1, seq=99, esp_time_us=5, uptime_s=60, csi_count=3000, drop_count=2, ap_rssi=-40)
     buf = encode(hb)

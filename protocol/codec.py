@@ -1,4 +1,4 @@
-"""ESP -> Pi message encode/decode (v1 draft). See protocol/SPEC.md.
+"""ESP -> Pi message encode/decode (v1.1, wire format version 1). See protocol/SPEC.md.
 
 Pure stdlib so it can also run in small tools. Keep in sync with csi_packet.h.
 """

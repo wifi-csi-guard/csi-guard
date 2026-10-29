@@ -1,4 +1,4 @@
-// ESP -> Pi message format, v1 draft. See protocol/SPEC.md.
+// ESP -> Pi message format, v1.1 (wire format version 1). See protocol/SPEC.md.
 // Keep in sync with protocol/codec.py.
 #pragma once
 
