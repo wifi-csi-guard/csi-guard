@@ -15,3 +15,13 @@ class ResampleConfig:
 
 
 DEFAULT_RESAMPLE = ResampleConfig()
+
+
+@dataclass(frozen=True)
+class IngestConfig:
+    port: int = 5005  # UDP port, see protocol/SPEC.md
+    disconnect_timeout_s: float = 10.0  # no message for this long -> receiver marked disconnected
+    buffer_s: float = 30.0  # how much recent data to keep per receiver
+
+
+DEFAULT_INGEST = IngestConfig()
