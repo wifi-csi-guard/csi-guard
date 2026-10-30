@@ -34,7 +34,7 @@ idf.py -p COM4 flash
 
 ## `csi_live.py` — 실시간 CSI 보기
 
-위 펌웨어의 시리얼 출력을 읽어 공유기 HE 프레임만 그린다: 서브캐리어 × 시간 진폭 히트맵, 움직임 지수(0.5초 창의 std/mean 평균), 초당 프레임 수.
+서브캐리어 × 시간 진폭 히트맵, 움직임 지수(0.5초 창의 std/mean 평균), 초당 프레임 수를 그린다. 보통은 `--udp 5005`로 `rx_collector` 펌웨어에서 무선으로 받는다 (사용 순서와 화면 읽는 법은 루트 `README.md`의 "빠른 시작"). `--port`는 위 예제 펌웨어의 시리얼 출력용이다.
 
 ```powershell
 pip install -e ".[tools]"                                   # pyserial, matplotlib
