@@ -11,6 +11,7 @@ from enum import IntEnum, IntFlag
 MAGIC = 0xC51A
 VERSION = 1
 UDP_PORT = 5005
+HELLO_PORT = 5006  # Pi -> ESP broadcast, tells receivers where to send
 
 _HEADER = struct.Struct("<HBBBBHI")  # magic, version, msg_type, rx_id, rate_mode, reserved, seq
 _CSI_BODY = struct.Struct("<IbbBBBBH")  # esp_time_us, rssi, noise_floor, channel, bw, ltf, flags, n_sub
@@ -20,6 +21,7 @@ _HEARTBEAT_BODY = struct.Struct("<IIIIbB")  # esp_time_us, uptime_s, csi_count, 
 class MsgType(IntEnum):
     CSI = 1
     HEARTBEAT = 2
+    HELLO = 3
 
 
 class RateMode(IntEnum):
@@ -76,11 +78,18 @@ class Heartbeat:
     rate_mode: RateMode = RateMode.LOW
 
 
+@dataclass
+class Hello:
+    """Pi -> ESP, header only. Receivers send to the IP this came from."""
+
+    seq: int
+
+
 def _header(msg_type: MsgType, rx_id: int, rate_mode: RateMode, seq: int) -> bytes:
     return _HEADER.pack(MAGIC, VERSION, msg_type, rx_id, rate_mode, 0, seq & 0xFFFFFFFF)
 
 
-def encode(msg: CsiPacket | Heartbeat) -> bytes:
+def encode(msg: CsiPacket | Heartbeat | Hello) -> bytes:
     if isinstance(msg, CsiPacket):
         if len(msg.csi) % 2:
             raise ValueError("csi must hold [imag, real] pairs")
@@ -94,10 +103,12 @@ def encode(msg: CsiPacket | Heartbeat) -> bytes:
             msg.esp_time_us & 0xFFFFFFFF, msg.uptime_s, msg.csi_count, msg.drop_count, msg.ap_rssi, 0,
         )
         return _header(MsgType.HEARTBEAT, msg.rx_id, msg.rate_mode, msg.seq) + body
+    if isinstance(msg, Hello):
+        return _header(MsgType.HELLO, 0, RateMode.LOW, msg.seq)
     raise TypeError(f"cannot encode {type(msg).__name__}")
 
 
-def decode(buf: bytes) -> CsiPacket | Heartbeat:
+def decode(buf: bytes) -> CsiPacket | Heartbeat | Hello:
     if len(buf) < _HEADER.size:
         raise DecodeError(f"too short for header: {len(buf)} bytes")
     magic, version, msg_type, rx_id, rate_mode, _, seq = _HEADER.unpack_from(buf)
@@ -129,5 +140,10 @@ def decode(buf: bytes) -> CsiPacket | Heartbeat:
             rx_id=rx_id, seq=seq, esp_time_us=t, uptime_s=up, csi_count=n_csi,
             drop_count=n_drop, ap_rssi=ap_rssi, rate_mode=RateMode(rate_mode),
         )
+
+    if msg_type == MsgType.HELLO:
+        if len(buf) != _HEADER.size:
+            raise DecodeError(f"bad HELLO length {len(buf)}")
+        return Hello(seq=seq)
 
     raise DecodeError(f"unknown msg_type {msg_type}")

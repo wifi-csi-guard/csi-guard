@@ -1,0 +1,34 @@
+menu "csi-guard receiver"
+
+    config CSI_GUARD_WIFI_SSID
+        string "Default Wi-Fi SSID"
+        default ""
+        help
+            Used until `wifi <ssid> <password>` on the USB console saves another one.
+
+    config CSI_GUARD_WIFI_PASSWORD
+        string "Default Wi-Fi password"
+        default ""
+
+    config CSI_GUARD_PI_IP
+        string "Fixed Pi (or PC) IPv4 address (empty: find it by HELLO)"
+        default ""
+        help
+            Leave empty: the Pi broadcasts HELLO every second and the receiver sends to
+            whichever IP that came from. Set only to send before any HELLO arrives.
+
+    config CSI_GUARD_PI_PORT
+        int "Pi UDP port"
+        default 5005
+
+    config CSI_GUARD_RX_ID
+        int "Receiver id"
+        range 1 3
+        default 1
+
+    config CSI_GUARD_PING_HZ
+        int "Ping rate to the router (CSI per second)"
+        range 1 1000
+        default 100
+
+endmenu
