@@ -34,7 +34,7 @@ idf.py -p COM4 flash
 
 ## `csi_live.py` — 실시간 CSI 보기
 
-서브캐리어 × 시간 진폭 히트맵, 움직임 지수(0.5초 창의 std/mean 평균), 초당 프레임 수를 그린다. 보통은 `--udp 5005`로 `rx_collector` 펌웨어에서 무선으로 받는다 (사용 순서와 화면 읽는 법은 루트 `README.md`의 "빠른 시작"). `--port`는 위 예제 펌웨어의 시리얼 출력용이다.
+수신기(rx_id)마다 열 하나씩, 서브캐리어 × 시간 진폭 히트맵, 움직임 지수(0.5초 창의 std/mean 평균), 초당 프레임 수 · 손실을 그린다. 보통은 `--udp 5005`로 `rx_collector` 펌웨어에서 무선으로 받는다 (사용 순서와 화면 읽는 법은 루트 `README.md`의 "빠른 시작"). `--port`는 위 예제 펌웨어의 시리얼 출력용이다.
 
 ```powershell
 pip install -e ".[tools]"                                   # pyserial, matplotlib
@@ -47,3 +47,4 @@ python firmware/tools/csi_live.py --udp 5005                # rx_collector 펌�
 - `idf.py monitor`를 먼저 닫는다 (포트는 한 프로그램만 연다).
 - 포트를 열 때 보드를 리셋하지 않는다 (DTR/RTS를 내린 채 연다).
 - 2026-10-29 확인: COM4에서 99.8 frames/s, 화면 갱신 1회 약 160ms.
+- 2026-10-30: 수신기 3열 화면 갱신 1회 약 290ms (약 2~3회/초).
