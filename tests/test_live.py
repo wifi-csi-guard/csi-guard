@@ -1,0 +1,78 @@
+import numpy as np
+import pytest
+
+from pi.common.frame import CsiRecording
+from pi.config import DEFAULT_RESAMPLE, IngestConfig, WindowConfig
+from pi.detector.live import LiveDetector, StateConfirmer, format_decision, last_window
+from pi.ingest.server import IngestCore
+from protocol.codec import CsiFlags, CsiPacket, encode
+
+
+def test_confirmer_needs_repeats_except_fall():
+    c = StateConfirmer(confirm=2, confirm_fall=1)
+    assert [c.update(x) for x in ["moving", "moving", "still", "moving", "fall"]] == [False, True, False, False, True]
+    assert c.state == "fall"
+    assert c.update(None) is False and c.state == "fall"  # no data keeps the state
+    c.reset()
+    assert c.state is None
+
+
+def test_last_window_handles_duplicates_and_warmup():
+    cfg = WindowConfig(length_s=1.0)
+    t = np.arange(150) / 100
+    t[80] = t[79]  # repeated timestamp
+    rec = CsiRecording(1, t, np.ones((150, 4), np.complex64), np.zeros(150, np.float32))
+    w = last_window(rec, DEFAULT_RESAMPLE, cfg)
+    assert isinstance(w, np.ndarray) and w.shape == (100, 4)
+    short = CsiRecording(1, t[:50], np.ones((50, 4), np.complex64), np.zeros(50, np.float32))
+    assert last_window(short, DEFAULT_RESAMPLE, cfg) == "warming up"
+
+
+class StubModel:
+    """Says 'fall' when mean amplitude is above 10, else 'still'."""
+    classes = np.array(["fall", "still"])
+
+    def predict_proba(self, x):
+        hi = np.abs(x).mean(axis=(1, 2)) > 10
+        return np.stack([np.where(hi, 0.9, 0.1), np.where(hi, 0.1, 0.9)], axis=1)
+
+
+def _feed(core, rx, amp, t0_s, n, rate=100):
+    for i in range(n):
+        t = t0_s + i / rate
+        pkt = CsiPacket(rx_id=rx, seq=int(t * rate), esp_time_us=int(t * 1e6), rssi=-30,
+                        csi=[0, amp] * 4, flags=CsiFlags.VALID)  # [imag, real]
+        core.handle(encode(pkt), now=t)
+
+
+def test_live_detector_combines_receivers_and_clears_state():
+    core = IngestCore(IngestConfig(disconnect_timeout_s=1.0))
+    det = LiveDetector(StubModel(), core, window_cfg=WindowConfig(length_s=1.0))
+    _feed(core, 1, 20, 0.0, 150)
+    _feed(core, 2, 20, 0.0, 150)
+    d = det.decide(now=1.5)
+    assert d.raw == "fall" and d.state == "fall" and d.changed and set(d.per_rx) == {1, 2}
+    assert "FALL" in format_decision(d, 0.0)
+
+    _feed(core, 1, 2, 1.5, 150)  # rx1 goes quiet-looking, rx2 stops sending
+    core.check(3.0)
+    d = det.decide(now=3.0)
+    assert set(d.per_rx) == {1} and d.raw == "still" and d.state == "fall"  # needs 2 in a row
+    assert det.decide(now=3.0).state == "still"
+
+    core.check(10.0)  # everyone disconnected
+    d = det.decide(now=10.0)
+    assert d.state is None and d.changed
+
+
+def test_cnn_save_load_roundtrip(tmp_path):
+    pytest.importorskip("torch")
+    from pi.models.deep.cnn import CnnClassifier, CnnConfig
+    rng = np.random.default_rng(0)
+    x = (20 + rng.normal(0, 1, (16, 40, 6))).astype(np.complex64)
+    y = np.array(["a", "b"] * 8)
+    m = CnnClassifier(CnnConfig(epochs=2, batch_size=8, channels=(4,), time_pool=2)).fit(x, y)
+    m.save(tmp_path / "m.pt")
+    back = CnnClassifier.load(tmp_path / "m.pt")
+    np.testing.assert_allclose(back.predict_proba(x), m.predict_proba(x), atol=1e-6)
+    assert list(back.classes) == ["a", "b"]

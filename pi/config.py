@@ -52,3 +52,13 @@ class EvalTargets:
 
 
 DEFAULT_TARGETS = EvalTargets()
+
+
+@dataclass(frozen=True)
+class DetectorConfig:
+    hop_s: float = 1.0  # one live decision per this many seconds
+    confirm: int = 2  # same label this many decisions in a row before the shown state changes
+    confirm_fall: int = 1  # fall is confirmed faster (alert within 3 s)
+
+
+DEFAULT_DETECTOR = DetectorConfig()

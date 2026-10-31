@@ -9,7 +9,7 @@ Plugs into pi.eval.evaluate.cross_validate (fit / predict).
 from __future__ import annotations
 
 import warnings
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 import numpy as np
 import torch
@@ -117,3 +117,22 @@ class CnnClassifier:
 
     def predict(self, x: np.ndarray) -> np.ndarray:
         return self.classes[self.predict_proba(x).argmax(axis=1)]
+
+    def save(self, path) -> None:
+        """Weights + classes + config in one file (torch.save of plain data, no pickled code)."""
+        if self.net is None:
+            raise RuntimeError("fit first")
+        torch.save({"cfg": asdict(self.cfg), "classes": self.classes.tolist(),
+                    "state": self.net.state_dict()}, path)
+
+    @classmethod
+    def load(cls, path) -> "CnnClassifier":
+        d = torch.load(path, weights_only=True)
+        cfg = d["cfg"]
+        cfg["channels"] = tuple(cfg["channels"])
+        model = cls(CnnConfig(**cfg))
+        model.classes = np.array(d["classes"])
+        model.net = Net(len(model.classes), model.cfg.channels, model.cfg.dropout)
+        model.net.load_state_dict(d["state"])
+        model.net.eval()
+        return model
