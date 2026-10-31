@@ -51,7 +51,7 @@ def parse_line(line: str, mac: str | None = None):
 
 
 class Buffer:
-    """Thread-safe ring of recent frames plus arrival times for the rate."""
+    """Thread-safe ring of one receiver's recent frames, arrival times for the rate, and counters."""
 
     def __init__(self, n: int):
         self.lock = threading.Lock()
@@ -60,6 +60,10 @@ class Buffer:
         self.arrivals = collections.deque(maxlen=5000)
         self.rssi = 0
         self.wraps = 0
+        self.lost = 0  # seq gaps (UDP)
+        self.invalid = 0  # CSI messages without the VALID flag
+        self.last_seq = None
+        self.hb = None  # latest HEARTBEAT
 
     def add(self, t_us: int, rssi: int, amp: np.ndarray):
         with self.lock:
@@ -79,12 +83,13 @@ class Buffer:
             self.rssi = rssi
 
     def snapshot(self):
+        """(t, amp, frames in the last second, rssi, seconds since the last frame)."""
         with self.lock:
             if not self.amp:
-                return None, None, 0.0, 0
+                return None, None, 0.0, 0, float("inf")
             now = time.monotonic()
             rate = sum(1 for a in self.arrivals if now - a <= 1.0)
-            return np.array(self.t), np.stack(self.amp), float(rate), self.rssi
+            return np.array(self.t), np.stack(self.amp), float(rate), self.rssi, now - self.arrivals[-1]
 
 
 def read_serial(port: str, baud: int, buf: Buffer, mac: str | None, save_path: str | None, stop: threading.Event):
@@ -143,8 +148,11 @@ def send_hello(addr: str, stop: threading.Event):
         stop.wait(1.0)
 
 
-def read_udp(port: int, buf: Buffer, stop: threading.Event, stats: dict):
-    """SPEC messages from firmware/rx_collector. Counts seq gaps as lost messages."""
+def read_udp(port: int, bufs: dict, buf_len: int, stop: threading.Event, stats: dict):
+    """SPEC messages from firmware/rx_collector, one Buffer per rx_id (created on first message).
+
+    Counts seq gaps per receiver as lost messages; undecodable datagrams go to stats["bad"].
+    """
     import socket
 
     codec = _protocol()
@@ -155,7 +163,6 @@ def read_udp(port: int, buf: Buffer, stop: threading.Event, stats: dict):
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 20)
     sock.bind(("0.0.0.0", port))
     sock.settimeout(0.5)
-    last_seq = {}
     while not stop.is_set():
         try:
             data, _ = sock.recvfrom(2048)
@@ -166,22 +173,26 @@ def read_udp(port: int, buf: Buffer, stop: threading.Event, stats: dict):
         except DecodeError:
             stats["bad"] += 1
             continue
-        prev = last_seq.get(msg.rx_id)
-        if prev is not None:
-            gap = (msg.seq - prev - 1) & 0xFFFFFFFF
+        if not isinstance(msg, (CsiPacket, Heartbeat)):
+            continue  # e.g. our own HELLO
+        buf = bufs.get(msg.rx_id)
+        if buf is None:
+            buf = bufs[msg.rx_id] = Buffer(buf_len)
+        if buf.last_seq is not None:
+            gap = (msg.seq - buf.last_seq - 1) & 0xFFFFFFFF
             if gap < 100_000:  # larger means a reboot or a late packet, not loss
-                stats["lost"] += gap
-        last_seq[msg.rx_id] = msg.seq
+                buf.lost += gap
+        buf.last_seq = msg.seq
         if isinstance(msg, Heartbeat):
-            stats["hb"] = msg
-        elif isinstance(msg, CsiPacket):
-            if not msg.flags & CsiFlags.VALID:
-                stats["invalid"] += 1
-            raw = np.asarray(msg.csi, dtype=np.float32)
-            amp = np.hypot(raw[1::2], raw[0::2])  # [imag, real]
-            if msg.flags & CsiFlags.FIRST_WORD_INVALID:
-                amp[:2] = np.nan
-            buf.add(msg.esp_time_us, msg.rssi, amp)
+            buf.hb = msg
+            continue
+        if not msg.flags & CsiFlags.VALID:
+            buf.invalid += 1
+        raw = np.asarray(msg.csi, dtype=np.float32)
+        amp = np.hypot(raw[1::2], raw[0::2])  # [imag, real]
+        if msg.flags & CsiFlags.FIRST_WORD_INVALID:
+            amp[:2] = np.nan
+        buf.add(msg.esp_time_us, msg.rssi, amp)
 
 
 def motion_index(t: np.ndarray, amp: np.ndarray, win_s: float = 0.5):
@@ -205,22 +216,49 @@ def motion_index(t: np.ndarray, amp: np.ndarray, win_s: float = 0.5):
     return out
 
 
-def draw(fig, axes, t, amp, rate, rssi, seconds, extra=""):
-    ax_h, ax_m = axes
-    t = t - t[-1]  # seconds before now
-    keep = t >= -seconds
-    t, amp = t[keep], amp[keep]
-    ax_h.clear()
-    ax_h.imshow(amp.T, aspect="auto", origin="lower", cmap="viridis", interpolation="nearest",
-                extent=[t[0], 0, 0, amp.shape[1]], vmin=0, vmax=np.nanpercentile(amp, 99))
-    ax_h.set_ylabel("subcarrier")
-    ax_m.clear()
-    ax_m.plot(t, motion_index(t, amp), lw=1)
-    ax_m.set_xlim(-seconds, 0)
-    ax_m.set_ylim(0, 0.3)
-    ax_m.set_ylabel("motion index")
-    ax_m.set_xlabel("seconds (0 = now)")
-    fig.suptitle(f"router HE CSI  {rate:.0f} frames/s  RSSI {rssi} dBm  {amp.shape[1]} subcarriers{extra}")
+def panel_info(buf: Buffer, rate: float, rssi: int, age: float, n_sub: int) -> str:
+    """Two title lines for one receiver's column."""
+    first = f"{rate:.0f} frames/s  RSSI {rssi} dBm  {n_sub} sub"
+    if age > 2:
+        first += f"  | silent {age:.0f}s"
+    second = f"UDP lost {buf.lost}  invalid {buf.invalid}"
+    if buf.hb:
+        second += f"  | ESP sent {buf.hb.csi_count} dropped {buf.hb.drop_count} up {buf.hb.uptime_s}s"
+    return f"{first}\n{second}"
+
+
+def draw(fig, panels, seconds, title):
+    """One column per receiver: amplitude heatmap on top, motion index below.
+
+    panels: list of (label, t, amp, info) with t in seconds (that receiver's own clock).
+    """
+    labels = tuple(p[0] for p in panels)
+    if getattr(fig, "_csi_labels", None) != labels:  # receivers appeared: rebuild the grid
+        fig.clf()
+        fig.set_size_inches(max(11, 5.5 * len(panels)), 7.5, forward=True)
+        fig._csi_axes = fig.subplots(2, len(panels), squeeze=False, gridspec_kw={"height_ratios": [3, 1]})
+        fig._csi_labels = labels
+    axes = fig._csi_axes
+    for col, (label, t, amp, info) in enumerate(panels):
+        ax_h, ax_m = axes[0, col], axes[1, col]
+        ax_h.clear()
+        ax_m.clear()
+        ax_h.set_title(f"{label}\n{info}", fontsize=9)
+        t = t - t[-1]  # seconds before its latest frame
+        keep = t >= -seconds
+        t, amp = t[keep], amp[keep]
+        ax_h.imshow(amp.T, aspect="auto", origin="lower", cmap="viridis", interpolation="nearest",
+                    extent=[t[0], 0, 0, amp.shape[1]], vmin=0, vmax=np.nanpercentile(amp, 99))
+        ax_h.set_xlim(-seconds, 0)
+        ax_m.plot(t, motion_index(t, amp), lw=1)
+        ax_m.set_xlim(-seconds, 0)
+        ax_m.set_ylim(0, 0.3)
+        ax_m.set_xlabel("seconds (0 = latest)")
+        if col == 0:
+            ax_h.set_ylabel("subcarrier")
+            ax_m.set_ylabel("motion index")
+    fig.suptitle(title)
+    fig.tight_layout()
 
 
 def main():
@@ -244,33 +282,48 @@ def main():
         matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    buf = Buffer(n=int(args.seconds * 600))  # room for 500 /s
+    buf_len = int(args.seconds * 600)  # room for 500 /s
+    bufs: dict = {}  # rx_id (UDP) or "serial" / "file" -> Buffer
     stop = threading.Event()
-    stats = {"lost": 0, "bad": 0, "invalid": 0, "hb": None}
+    stats = {"bad": 0}
+    source = args.file or args.port or f"UDP {args.udp}"
     if args.file:
+        bufs["file"] = Buffer(buf_len)
         with open(args.file, encoding="utf-8", errors="replace") as fh:
             for line in fh:
                 r = parse_line(line, args.mac)
                 if r:
-                    buf.add(*r)
+                    bufs["file"].add(*r)
     elif args.udp:
-        threading.Thread(target=read_udp, daemon=True, args=(args.udp, buf, stop, stats)).start()
+        threading.Thread(target=read_udp, daemon=True, args=(args.udp, bufs, buf_len, stop, stats)).start()
         threading.Thread(target=send_hello, daemon=True, args=(args.hello_to, stop)).start()
     else:
+        bufs["serial"] = Buffer(buf_len)
         threading.Thread(target=read_serial, daemon=True,
-                         args=(args.port, args.baud, buf, args.mac, args.save, stop)).start()
+                         args=(args.port, args.baud, bufs["serial"], args.mac, args.save, stop)).start()
 
-    fig, axes = plt.subplots(2, 1, figsize=(11, 7), sharex=True, gridspec_kw={"height_ratios": [3, 1]})
+    def panels():
+        out = []
+        for key in sorted(list(bufs), key=str):  # list(): the UDP thread may add receivers meanwhile
+            t, amp, rate, rssi, age = bufs[key].snapshot()
+            if t is None or len(t) < 2:
+                continue
+            if args.file:  # whole file at once: rate from its own timestamps
+                rate, age = (len(t) - 1) / (t[-1] - t[0]), 0.0
+            label = f"rx {key}" if isinstance(key, int) else key
+            out.append((label, t, amp, panel_info(bufs[key], rate, rssi, age, amp.shape[1])))
+        return out
+
+    fig = plt.figure(figsize=(11, 7.5))
 
     if args.file:
-        t, amp, _, rssi = buf.snapshot()
-        if t is None:
+        ps = panels()
+        if not ps:
             raise SystemExit("no router HE frames in file")
-        rate = (len(t) - 1) / (t[-1] - t[0]) if len(t) > 1 else 0.0
-        draw(fig, axes, t, amp, rate, rssi, args.seconds)
+        draw(fig, ps, args.seconds, f"router CSI from {source}")
         if args.png:
             fig.savefig(args.png, dpi=90)
-            print(f"{len(t)} frames, {rate:.0f}/s -> {args.png}")
+            print(f"{len(ps[0][1])} frames -> {args.png}")
             return
         plt.show()
         return
@@ -279,17 +332,12 @@ def main():
     plt.show()
     try:
         while plt.fignum_exists(fig.number):
-            t, amp, rate, rssi = buf.snapshot()
-            extra = ""
-            if args.udp:
-                hb = stats["hb"]
-                extra = f"\nUDP lost {stats['lost']}  invalid {stats['invalid']}  bad {stats['bad']}"
-                if hb:
-                    extra += f"  | ESP sent {hb.csi_count} dropped {hb.drop_count} up {hb.uptime_s}s"
-            if t is not None and len(t) > 1:
-                draw(fig, axes, t, amp, rate, rssi, args.seconds, extra)
+            ps = panels()
+            if ps:
+                draw(fig, ps, args.seconds, f"router CSI from {source}: {len(ps)} receiver(s)"
+                                            + (f", undecodable {stats['bad']}" if stats["bad"] else ""))
             else:
-                fig.suptitle(f"waiting for router HE CSI on {args.port or f'UDP {args.udp}'} ...{extra}")
+                fig.suptitle(f"waiting for router HE CSI on {source} ...")
             plt.pause(0.2)
     finally:
         stop.set()
