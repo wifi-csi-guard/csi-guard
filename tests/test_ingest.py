@@ -117,3 +117,28 @@ def test_fake_esp_stop_rx_goes_silent():
         t.join(5)
     sent = {t.rx_id: t.sent for t in threads}
     assert sent[1] == 200 and sent[2] < 200
+
+
+def test_core_ignores_hello():
+    from protocol.codec import Hello
+    core = IngestCore(IngestConfig())
+    core.handle(encode(Hello(seq=7)), now=0.0)
+    assert core.receivers == {} and core.hellos_seen == 1 and core.decode_errors == 0
+
+
+def test_hello_broadcaster_sends_every_interval():
+    from pi.ingest.hello import HelloBroadcaster
+    from protocol.codec import Hello
+    port = _free_udp_port()
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.bind(("127.0.0.1", port))
+    sock.settimeout(2)
+    hb = HelloBroadcaster(interval_s=0.05, addr="127.0.0.1", port=port, sources=["127.0.0.1"])
+    hb.start()
+    try:
+        msgs = [decode(sock.recvfrom(64)[0]) for _ in range(3)]
+    finally:
+        hb.stop()
+        sock.close()
+    assert all(isinstance(m, Hello) for m in msgs)
+    assert [m.seq for m in msgs] == [0, 1, 2] and hb.last_sent == 1

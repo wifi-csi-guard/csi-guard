@@ -22,6 +22,7 @@ class IngestConfig:
     port: int = 5005  # UDP port, see protocol/SPEC.md
     disconnect_timeout_s: float = 10.0  # no message for this long -> receiver marked disconnected
     buffer_s: float = 30.0  # how much recent data to keep per receiver
+    hello_interval_s: float = 1.0  # HELLO broadcast period so receivers find the Pi (SPEC v1.2); 0 = off
 
 
 DEFAULT_INGEST = IngestConfig()
