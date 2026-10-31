@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CSI Guard</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #ffffff; --text: #1d2026; --muted: #6b7280; --line: #e3e6ea;
+    --empty: #9aa1ab; --moving: #2f7de1; --still: #2e9e6a; --fall: #d93a3a; --unknown: #c3c8cf;
+    --ok: #2e9e6a; --down: #d93a3a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14161a; --card: #1e2127; --text: #e8eaed; --muted: #9aa1ab; --line: #2c3038; --unknown: #4a4f58; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
+         background: var(--bg); color: var(--text); }
+  header { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; }
+  header h1 { font-size: 18px; margin: 0; }
+  #conn { font-size: 13px; color: var(--muted); }
+  #conn.bad { color: var(--down); font-weight: 600; }
+  main { max-width: 960px; margin: 0 auto; padding: 0 16px 24px; display: grid; gap: 12px;
+         grid-template-columns: minmax(0, 1fr); }
+  main > * { min-width: 0; }
+  @media (min-width: 760px) { main { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } .wide { grid-column: 1 / -1; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .card h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 10px; }
+  #alert { display: none; background: var(--fall); color: #fff; border-radius: 12px; padding: 14px 16px;
+           align-items: center; justify-content: space-between; gap: 12px; }
+  #alert.on { display: flex; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .75; } }
+  #alert strong { font-size: 18px; }
+  #alert button { background: #fff; color: var(--fall); border: 0; border-radius: 8px; padding: 8px 14px;
+                  font-weight: 700; cursor: pointer; }
+  #stateCard { display: flex; flex-direction: column; justify-content: center; min-height: 170px; }
+  #stateName { font-size: 44px; font-weight: 800; margin: 0; }
+  #stateMeta { color: var(--muted); font-size: 14px; margin-top: 6px; }
+  .bar { display: grid; grid-template-columns: 56px 1fr 44px; align-items: center; gap: 8px; margin: 6px 0;
+         font-size: 14px; }
+  .bar .track { height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; }
+  .bar .fill { height: 100%; border-radius: 5px; transition: width .4s; }
+  .bar .pct { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  #timeline { width: 100%; height: 34px; display: block; border-radius: 6px; background: var(--line); }
+  .axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 4px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  td.num { font-variant-numeric: tabular-nums; }
+  .pill { font-size: 12px; padding: 2px 8px; border-radius: 10px; color: #fff; }
+  #events { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; font-size: 14px; }
+  #events li { padding: 6px 0; border-bottom: 1px solid var(--line); display: flex; gap: 10px; }
+  #events time { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 56px; }
+  #events li.alert { color: var(--fall); font-weight: 700; }
+  .empty-note { color: var(--muted); font-size: 14px; }
+  .scroll { overflow-x: auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>CSI Guard</h1>
+  <span id="conn">연결 중…</span>
+</header>
+<main>
+  <div id="alert" class="wide" role="alert">
+    <div><strong>낙상 감지</strong><div id="alertMeta"></div></div>
+    <button id="ack">확인</button>
+  </div>
+
+  <section class="card" id="stateCard">
+    <h2>현재 상태</h2>
+    <p id="stateName">-</p>
+    <div id="stateMeta">수신기를 기다리는 중</div>
+  </section>
+
+  <section class="card">
+    <h2>판정 확률 (수신기 평균)</h2>
+    <div id="bars"><p class="empty-note">판정 전</p></div>
+    <div id="infer" class="axis"></div>
+  </section>
+
+  <section class="card wide">
+    <h2>최근 상태 흐름</h2>
+    <canvas id="timeline"></canvas>
+    <div class="axis"><span id="tlStart"></span><span>지금</span></div>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <section class="card">
+    <h2>수신기</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>수신기</th><th>상태</th><th>수신/초</th><th>손실</th><th>RSSI</th><th>판정</th></tr></thead>
+      <tbody id="rxBody"><tr><td colspan="6" class="empty-note">아직 없음</td></tr></tbody>
+    </table></div>
+  </section>
+
+  <section class="card">
+    <h2>기록</h2>
+    <ul id="events"><li class="empty-note">기록 없음</li></ul>
+  </section>
+</main>
+<script>
+const NAMES = { empty: "빈 방", moving: "움직임", still: "정지", fall: "낙상" };
+const ORDER = ["empty", "moving", "still", "fall"];
+const css = getComputedStyle(document.documentElement);
+const color = s => css.getPropertyValue("--" + (NAMES[s] ? s : "unknown")).trim();
+const name = s => s ? (NAMES[s] || s) : "알 수 없음";
+const fmtT = t => { const m = Math.floor(t / 60), s = Math.floor(t % 60); return `${m}:${String(s).padStart(2, "0")}`; };
+const fmtDur = s => s < 60 ? `${Math.round(s)}초` : `${Math.floor(s / 60)}분 ${Math.round(s % 60)}초`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+document.getElementById("legend").innerHTML = ORDER.map(s =>
+  `<span><span class="dot" style="background:${color(s)}"></span>${NAMES[s]}</span>`).join("") +
+  `<span><span class="dot" style="background:${color(null)}"></span>판정 없음</span>`;
+
+document.getElementById("ack").onclick = () => fetch("/api/ack", { method: "POST" }).then(poll);
+
+function renderState(d) {
+  const el = document.getElementById("stateName");
+  el.textContent = name(d.state);
+  el.style.color = d.state ? color(d.state) : "var(--muted)";
+  const n = d.receivers.filter(r => r.connected).length;
+  document.getElementById("stateMeta").textContent = d.state
+    ? `${fmtDur(d.since || 0)}째 · 수신기 ${n}대 기준`
+    : (n ? "판정 준비 중" : "연결된 수신기 없음");
+}
+
+function renderBars(d) {
+  const keys = ORDER.filter(k => k in d.probs).concat(Object.keys(d.probs).filter(k => !ORDER.includes(k)));
+  document.getElementById("bars").innerHTML = keys.length ? keys.map(k => {
+    const p = Math.round(d.probs[k] * 100);
+    return `<div class="bar"><span>${esc(name(k))}</span><div class="track"><div class="fill" style="width:${p}%;background:${color(k)}"></div></div><span class="pct">${p}%</span></div>`;
+  }).join("") : '<p class="empty-note">판정 전</p>';
+  document.getElementById("infer").textContent = d.infer_ms != null ? `판정 ${d.infer_ms}ms` : "";
+}
+
+function renderTimeline(d) {
+  const cv = document.getElementById("timeline");
+  const w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const g = cv.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
+  const span = 300, start = d.now - span;
+  document.getElementById("tlStart").textContent = "5분 전";
+  const hs = d.history;
+  for (let i = 0; i < hs.length; i++) {
+    const a = Math.max(hs[i].t, start), b = i + 1 < hs.length ? hs[i + 1].t : d.now;
+    if (b <= start) continue;
+    g.fillStyle = color(hs[i].state);
+    g.fillRect((a - start) / span * w, 0, Math.max(1, (b - a) / span * w + 0.5), h);
+  }
+}
+
+function renderReceivers(d) {
+  const body = document.getElementById("rxBody");
+  if (!d.receivers.length) { body.innerHTML = '<tr><td colspan="6" class="empty-note">아직 없음</td></tr>'; return; }
+  body.innerHTML = d.receivers.map(r => {
+    const st = r.connected ? `<span class="pill" style="background:var(--ok)">연결</span>`
+                           : `<span class="pill" style="background:var(--down)">끊김 ${Math.round(r.last_seen_s)}초</span>`;
+    const lab = r.label ? `<span style="color:${color(r.label)}">${esc(name(r.label))}</span>`
+                        : `<span class="empty-note">${esc(r.note === "gap" ? "빈 구간" : r.note === "warming up" ? "준비 중" : "-")}</span>`;
+    return `<tr><td>rx${r.rx_id}</td><td>${st}</td><td class="num">${r.rate}</td><td class="num">${r.lost}</td>` +
+           `<td class="num">${r.rssi ?? "-"}</td><td>${lab}</td></tr>`;
+  }).join("");
+}
+
+function renderEvents(d) {
+  const ul = document.getElementById("events");
+  ul.innerHTML = d.events.length ? d.events.map(e =>
+    `<li class="${e.kind}"><time>${fmtT(e.t)}</time><span>${esc(e.kind === "state" ? "상태: " + name(e.state) : e.text)}</span></li>`
+  ).join("") : '<li class="empty-note">기록 없음</li>';
+}
+
+function renderAlert(d) {
+  const box = document.getElementById("alert");
+  box.classList.toggle("on", !!d.alert);
+  if (d.alert) document.getElementById("alertMeta").textContent = `${fmtT(d.alert.t)}에 감지 · 확인을 누르면 사라집니다`;
+}
+
+let busy = false;
+async function poll() {
+  if (busy) return; busy = true;
+  const conn = document.getElementById("conn");
+  try {
+    const r = await fetch("/api/state", { cache: "no-store" });
+    const d = await r.json();
+    renderAlert(d); renderState(d); renderBars(d); renderTimeline(d); renderReceivers(d); renderEvents(d);
+    conn.textContent = `실행 ${fmtT(d.now)}`; conn.className = "";
+  } catch (e) {
+    conn.textContent = "서버 연결 끊김"; conn.className = "bad";
+  } finally { busy = false; }
+}
+poll(); setInterval(poll, 1000);
+window.addEventListener("resize", poll);
+</script>
+</body>
+</html>
