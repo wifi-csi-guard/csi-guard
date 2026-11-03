@@ -62,3 +62,14 @@ class DetectorConfig:
 
 
 DEFAULT_DETECTOR = DetectorConfig()
+
+
+@dataclass(frozen=True)
+class DashboardConfig:
+    http_port: int = 8000
+    history_s: float = 300.0  # how much decision history the page shows
+    max_events: int = 200  # state changes, connects, alerts kept for the event log
+    alert_cooldown_s: float = 60.0  # no second fall alert within this time (re-alert suppression)
+
+
+DEFAULT_DASHBOARD = DashboardConfig()

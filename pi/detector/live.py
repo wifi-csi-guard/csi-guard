@@ -147,11 +147,18 @@ def format_decision(d: Decision, t0: float) -> str:
 
 def run(model, cfg: DetectorConfig = DEFAULT_DETECTOR, ingest_cfg: IngestConfig = DEFAULT_INGEST,
         on_decision: Callable[[Decision], None] | None = None, log_path: str | None = None,
-        duration_s: float | None = None) -> None:
-    def on_status(rx_id: int, connected: bool) -> None:
+        duration_s: float | None = None, on_status: Callable[[int, bool], None] | None = None,
+        on_start: Callable[[IngestCore], None] | None = None) -> None:
+    """Blocks until duration_s (or Ctrl+C). on_start receives the IngestCore so a
+    viewer (the dashboard) can read receiver statistics."""
+    def status(rx_id: int, connected: bool) -> None:
         print(f"[rx{rx_id}] {'connected' if connected else 'DISCONNECTED'}", flush=True)
+        if on_status:
+            on_status(rx_id, connected)
 
-    core = IngestCore(ingest_cfg, on_status=on_status)
+    core = IngestCore(ingest_cfg, on_status=status)
+    if on_start:
+        on_start(core)
     det = LiveDetector(model, core, cfg)
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 20)
