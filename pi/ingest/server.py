@@ -7,7 +7,9 @@ Timing: `CsiFrame.t` is the ESP clock (per receiver). Receivers are not time
 synced yet (see protocol/SPEC.md), so the Pi receive time is also kept in
 `frame.meta["host_t"]` and `snapshot()` lines receivers up by that.
 
-Run: python -m pi.ingest.server [--port 5005]
+Run: python -m pi.ingest.server [--port 5005] [--no-hello]
+
+Receivers find this server through the HELLO broadcast (pi/ingest/hello.py).
 """
 from __future__ import annotations
 
@@ -22,7 +24,8 @@ from pi.common.frame import CsiFrame, CsiRecording
 from pi.common.timeutil import WrapUnwrapper
 from pi.config import DEFAULT_INGEST, IngestConfig
 from pi.ingest.esp import EspFrameBuilder
-from protocol.codec import CsiPacket, DecodeError, Heartbeat, decode
+from pi.ingest.hello import HelloBroadcaster
+from protocol.codec import CsiPacket, DecodeError, Heartbeat, Hello, decode
 
 
 @dataclass
@@ -51,6 +54,7 @@ class IngestCore:
         self.on_status = on_status
         self.receivers: dict[int, ReceiverStatus] = {}
         self.decode_errors = 0
+        self.hellos_seen = 0
         self._build = EspFrameBuilder()
 
     def handle(self, data: bytes, now: float) -> None:
@@ -58,6 +62,9 @@ class IngestCore:
             msg = decode(data)
         except DecodeError:
             self.decode_errors += 1
+            return
+        if isinstance(msg, Hello):  # another Pi's broadcast, not from a receiver
+            self.hellos_seen += 1
             return
 
         st = self.receivers.get(msg.rx_id)
@@ -123,6 +130,11 @@ def serve(cfg: IngestConfig = DEFAULT_INGEST, host: str = "0.0.0.0", report_ever
     sock.bind((host, cfg.port))
     sock.settimeout(0.2)
     print(f"listening on udp://{host}:{cfg.port}", flush=True)
+    hello = None
+    if cfg.hello_interval_s > 0:
+        hello = HelloBroadcaster(cfg.hello_interval_s)
+        hello.start()
+        print(f"HELLO every {cfg.hello_interval_s:g}s to 255.255.255.255:5006", flush=True)
 
     last_report = time.monotonic()
     prev = {}
@@ -142,11 +154,15 @@ def serve(cfg: IngestConfig = DEFAULT_INGEST, host: str = "0.0.0.0", report_ever
                     prev[rx_id] = st.csi_count
                     state = "ok" if st.connected else "DOWN"
                     parts.append(f"rx{rx_id} {state} {rate:5.1f}/s lost={st.lost_count} invalid={st.invalid_count}")
+                if not parts and hello is not None and hello.last_sent == 0:
+                    parts.append("no receivers yet (HELLO not sent: no network adapter)")
                 print(" | ".join(parts) or "no receivers yet", flush=True)
                 last_report = now
     except KeyboardInterrupt:
         pass
     finally:
+        if hello is not None:
+            hello.stop()
         sock.close()
 
 
@@ -154,8 +170,10 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Receive ESP CSI messages over UDP")
     ap.add_argument("--port", type=int, default=DEFAULT_INGEST.port)
     ap.add_argument("--timeout", type=float, default=DEFAULT_INGEST.disconnect_timeout_s, help="disconnect timeout (s)")
+    ap.add_argument("--no-hello", action="store_true", help="do not broadcast HELLO (receivers need a fixed IP)")
     args = ap.parse_args()
-    serve(IngestConfig(port=args.port, disconnect_timeout_s=args.timeout))
+    serve(IngestConfig(port=args.port, disconnect_timeout_s=args.timeout,
+                       hello_interval_s=0 if args.no_hello else DEFAULT_INGEST.hello_interval_s))
 
 
 if __name__ == "__main__":
