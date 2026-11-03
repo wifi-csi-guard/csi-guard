@@ -2,8 +2,10 @@
 // Message format: protocol/SPEC.md. Why these Wi-Fi settings: firmware/README.md.
 //
 // Wi-Fi credentials live in NVS; type `wifi <ssid> <password>` on the USB console to change them.
+// The ping rate too: `ping <hz>` (every receiver also hears the replies to the others' pings).
 // The Pi is found by its HELLO broadcast. Each second one status line is printed.
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "freertos/FreeRTOS.h"
@@ -64,6 +66,7 @@ static uint32_t s_cand_total;
 static volatile uint32_t s_ping_ok, s_ping_lost;  // ping task, this second
 static uint32_t s_send_fails, s_csi_sent;         // sender task
 static uint32_t s_seq;                            // CSI and HEARTBEAT share it (SPEC), sender task only
+static uint16_t s_ping_hz = CONFIG_CSI_GUARD_PING_HZ;  // NVS "ping_hz" overrides it
 
 static const char *fmt_name(uint8_t f)
 {
@@ -328,7 +331,7 @@ static void ping_start(void)
 
     esp_ping_config_t cfg = ESP_PING_DEFAULT_CONFIG();
     cfg.count = 0;  // forever
-    cfg.interval_ms = 1000 / CONFIG_CSI_GUARD_PING_HZ;
+    cfg.interval_ms = 1000 / s_ping_hz;
     cfg.timeout_ms = 20;  // default 1000 ms stalls the loop whenever one reply is lost
     cfg.data_size = 1;
     cfg.task_stack_size = 3072;
@@ -339,11 +342,47 @@ static void ping_start(void)
     esp_ping_handle_t ping;
     ESP_ERROR_CHECK(esp_ping_new_session(&cfg, &cbs, &ping));
     ESP_ERROR_CHECK(esp_ping_start(ping));
-    ESP_LOGI(TAG, "ip " IPSTR ", pinging gateway " IPSTR " at %d Hz", IP2STR(&ip.ip), IP2STR(&ip.gw),
-             CONFIG_CSI_GUARD_PING_HZ);
+    ESP_LOGI(TAG, "ip " IPSTR ", pinging gateway " IPSTR " at %u Hz", IP2STR(&ip.ip), IP2STR(&ip.gw),
+             s_ping_hz);
 }
 
-// ---- Wi-Fi credentials: NVS, falling back to menuconfig defaults ----
+// ---- Wi-Fi credentials and ping rate: NVS, falling back to menuconfig defaults ----
+
+static void load_ping_hz(void)
+{
+    nvs_handle_t h;
+    uint16_t hz;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) {
+        return;
+    }
+    if (nvs_get_u16(h, "ping_hz", &hz) == ESP_OK && hz >= 1 && hz <= 1000) {
+        s_ping_hz = hz;
+    }
+    nvs_close(h);
+}
+
+static int cmd_ping(int argc, char **argv)
+{
+    if (argc == 1) {
+        printf("ping %u Hz (default %d). Change: ping <hz>\n", s_ping_hz, CONFIG_CSI_GUARD_PING_HZ);
+        return 0;
+    }
+    int hz = atoi(argv[1]);
+    if (argc != 2 || hz < 1 || hz > 1000) {
+        printf("usage: ping <hz>    1..1000; with N receivers on one router, about 100/N each\n");
+        return 1;
+    }
+    nvs_handle_t h;
+    ESP_ERROR_CHECK(nvs_open(NVS_NS, NVS_READWRITE, &h));
+    ESP_ERROR_CHECK(nvs_set_u16(h, "ping_hz", (uint16_t)hz));
+    ESP_ERROR_CHECK(nvs_commit(h));
+    nvs_close(h);
+    printf("saved ping %d Hz, restarting\n", hz);
+    fflush(stdout);
+    vTaskDelay(pdMS_TO_TICKS(200));
+    esp_restart();
+    return 0;
+}
 
 static void load_credentials(char *ssid, size_t ssid_len, char *pass, size_t pass_len)
 {
@@ -393,12 +432,21 @@ static void console_start(void)
     repl_cfg.prompt = "csi-guard>";
     esp_console_dev_usb_serial_jtag_config_t dev_cfg = ESP_CONSOLE_DEV_USB_SERIAL_JTAG_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_console_new_repl_usb_serial_jtag(&dev_cfg, &repl_cfg, &repl));
-    const esp_console_cmd_t cmd = {
-        .command = "wifi",
-        .help = "Save the Wi-Fi to join and restart: wifi <ssid> [password]",
-        .func = cmd_wifi,
+    const esp_console_cmd_t cmds[] = {
+        {
+            .command = "wifi",
+            .help = "Save the Wi-Fi to join and restart: wifi <ssid> [password]",
+            .func = cmd_wifi,
+        },
+        {
+            .command = "ping",
+            .help = "Show, or save and restart with, the ping rate: ping [hz]",
+            .func = cmd_ping,
+        },
     };
-    ESP_ERROR_CHECK(esp_console_cmd_register(&cmd));
+    for (size_t i = 0; i < sizeof(cmds) / sizeof(cmds[0]); i++) {
+        ESP_ERROR_CHECK(esp_console_cmd_register(&cmds[i]));
+    }
     ESP_ERROR_CHECK(esp_console_start_repl(repl));
 }
 
@@ -449,6 +497,7 @@ void app_main(void)
 
     char ssid[33], pass[65];
     load_credentials(ssid, sizeof(ssid), pass, sizeof(pass));
+    load_ping_hz();
     if (!ssid[0]) {
         ESP_LOGW(TAG, "no Wi-Fi saved. Type: wifi <ssid> <password>");
         return;  // the console keeps running

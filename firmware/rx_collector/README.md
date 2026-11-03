@@ -39,6 +39,19 @@ csi-guard> wifi "My WiFi" "pass word"     # 공백이 있으면 따옴표
 
 연결이 20초 안에 안 되면 `cannot join ... Type: wifi <ssid> <password>`가 찍힌다 (뒤에서 계속 재시도).
 
+## 수신기 여러 대: ping 속도 (재빌드 없음)
+
+수신기는 공유기가 보내는 프레임이면 다른 수신기에게 가는 ping 응답의 CSI도 받는다. 그래서 공유기 하나에 수신기 N대가 각각 100회/초로 ping하면 수신기마다 약 100×N개/초가 생기고, 그걸 다시 Wi-Fi로 올리느라 무선이 꽉 차서 ESP 안에서 버려진다 (2026-11-03 집 2.4GHz에서 3대: 수신기마다 225~240개/초, 3~9% 버림, 0.5초 끊김).
+
+**수신기 N대면 각 보드를 `ping 100/N`(3대면 34)으로 둔다.** 수신기마다 여전히 약 100개/초가 들어온다. monitor 또는 시리얼 콘솔에서:
+
+```
+csi-guard> ping          # 지금 값 보기
+csi-guard> ping 34       # 저장 후 재부팅
+```
+
+한 대만 켜고 쓸 때는 `ping 100`으로 되돌린다. 값은 Wi-Fi처럼 NVS에 남아 다시 플래시해도 유지된다.
+
 ## 받는 PC/Pi
 
 `python firmware/tools/csi_live.py --udp 5005` (화면). 1초마다 `HELLO`를 뿌리고, ESP는 그것을 보낸 IP로 보낸다. 받는 쪽은 한 대만 켠다. (`pi.ingest.server`(#3)는 아직 `HELLO`를 보내지 않는다.)
@@ -83,4 +96,7 @@ router/s: legacy=4 HE-SU=100 | other MACs 12 | send HE-SU 245 sub | ping ok 100 
   - `IT312-5G` (5GHz 161): HE-SU 245개 100/s, ping 손실 0, HELLO로 PC를 찾아 100/s 전송
   - `IT312-2.4G`로 잡혔을 때도 HE-SU 245개 100/s
   - 아이폰 핫스팟 (5GHz 161): Wi-Fi 저장 · 연결, HELLO 수신(기기 간 통신 됨)은 됐지만 **ping 응답 0 → CSI 0**. 해결안: ping이 안 될 때 PC/Pi가 ESP로 작은 패킷을 보내 공유기가 전달하게 한다 (미구현)
+- 2026-11-03 (노승민, 집 ipTIME N704BCM, **2.4GHz 전용** → 채널 5, HT 114개, ESP-IDF v6.0.1로 빌드):
+  - 1대씩: 3대 모두 104/s, UDP 손실 0, 무효 0, 최장 끊김 0.05초
+  - 3대 동시 (ping 100): 수신기마다 225~240/s, ESP 안 버림 426~1302 / 60초, 1초 수신량 40~550/s로 출렁, 최장 끊김 0.56초 → 위 `ping` 절
 - `esp_time_us`는 아직 ESP 로컬 시각이다. 수신기 3대 동기화(공유기 TSF)는 다음 단계.
