@@ -10,6 +10,11 @@ With --plan the labels follow a timed script and the console counts down to
 each step, so the operator only has to cue the subject; keys still override:
     --plan "empty:30,moving:30,still:30,fall:5,still:10"
 
+--beep adds sound cues for recording alone (out of sight of the screen):
+short ticks 3-2-1 before each step, then the step's number of beeps
+(empty 1, moving 2, still 3, fall 4 = the keys), one low tone for a pause
+('none') and three falling tones when the plan ends.
+
 Files go to data/raw/sessions/<session>/ (see pi/collect/session.py) and one
 row is appended to data/sessions.csv.
 """
@@ -20,8 +25,10 @@ import csv
 import datetime as dt
 import json
 import math
+import queue
 import socket
 import sys
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -35,6 +42,59 @@ from pi.ingest.server import IngestCore
 
 KEYS = {str(i + 1): lab for i, lab in enumerate(LABELS)} | {"0": None, " ": None}
 NAMES = {"empty": "빈 방", "moving": "움직임", "still": "정지", "fall": "낙상", None: "라벨 없음"}
+
+
+# (frequency Hz, duration ms); frequency 0 = silence
+TICK = [(880, 120)]
+PAUSE_TONE = [(440, 400)]
+END_TONES = [(1047, 250), (0, 80), (784, 250), (0, 80), (523, 500)]
+
+
+def cue_tones(cue: str) -> list[tuple[int, int]]:
+    """'tick' | 'step:<label or none>' | 'end' -> tones. Steps beep their key number."""
+    if cue == "tick":
+        return TICK
+    if cue == "end":
+        return END_TONES
+    label = cue.removeprefix("step:")
+    if label == "none":
+        return PAUSE_TONE
+    n = LABELS.index(label) + 1
+    tones = []
+    for i in range(n):
+        tones += [(1320, 220)] + ([(0, 150)] if i < n - 1 else [])
+    return tones
+
+
+class Beeper:
+    """Plays cues on a background thread so the receive loop never waits on the speaker."""
+
+    def __init__(self):
+        self._q: queue.Queue = queue.Queue()
+        self._play = self._backend()
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    def __call__(self, cue: str) -> None:
+        self._q.put(cue)
+
+    def _loop(self) -> None:
+        while True:
+            for hz, ms in cue_tones(self._q.get()):
+                self._play(hz, ms)
+
+    @staticmethod
+    def _backend():
+        try:
+            import winsound  # Windows: tones through the sound card
+
+            return lambda hz, ms: winsound.Beep(hz, ms) if hz else time.sleep(ms / 1000)
+        except ImportError:  # Pi / Linux: terminal bell, one per tone
+            def bell(hz, ms):
+                if hz:
+                    sys.stdout.write("")
+                    sys.stdout.flush()
+                time.sleep(max(ms, 150) / 1000)
+            return bell
 
 
 @dataclass
@@ -77,11 +137,12 @@ class LabelTimeline:
 class Recorder:
     """Session logic without sockets or a real clock, so it can be tested."""
 
-    def __init__(self, out_dir: Path, meta: dict, plan: list[PlanStep] | None = None, say=print):
+    def __init__(self, out_dir: Path, meta: dict, plan: list[PlanStep] | None = None, say=print, cue=None):
         if out_dir.exists():
             raise FileExistsError(f"{out_dir} already exists; pick another --session")
         out_dir.mkdir(parents=True)
         self.out_dir, self.meta, self.plan, self.say = out_dir, meta, plan or [], say
+        self.cue = cue or (lambda name: None)
         self.file = open(out_dir / "packets.bin", "wb")
         self.core = IngestCore(IngestConfig())
         self.labels = LabelTimeline()
@@ -123,6 +184,7 @@ class Recorder:
             if left <= 3 and left != self._countdown:
                 self._countdown = left
                 self.say(f"  다음: {NAMES[self.plan[self._step + 1].label]} {left}…")
+                self.cue("tick")
         if t - self._last_status >= 1.0:
             self.core.check(now)
             self.say(self.status(now))
@@ -161,12 +223,14 @@ class Recorder:
         if self._step >= len(self.plan):
             self.labels.set(None, t)
             self.say(f"[{t:6.1f}s] 계획 끝 — q로 저장")
+            self.cue("end")
             return
         self._countdown = None
         step = self.plan[self._step]
         self._step_end = t + step.seconds
         self.labels.set(step.label, t)
         self.say(f"[{t:6.1f}s] ▶ {NAMES[step.label]} {step.seconds:g}초")
+        self.cue(f"step:{step.label or 'none'}")
 
 
 def run(rec: Recorder, cfg: IngestConfig = DEFAULT_INGEST, sessions_csv: Path | None = None,
@@ -217,12 +281,20 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=DEFAULT_INGEST.port)
     ap.add_argument("--no-hello", action="store_true")
     ap.add_argument("--duration", type=float, help="stop after this many seconds")
+    ap.add_argument("--beep", action="store_true",
+                    help="sound cues for each --plan step (3-2-1 ticks, then 1-4 beeps = label key)")
     args = ap.parse_args()
+    if args.beep and not args.plan:
+        ap.error("--beep needs --plan")
 
     meta = {"session_id": args.session, "date": dt.date.today().isoformat(), "subject": args.subject,
             "layout": args.layout, "band": args.band, "note": args.note, "plan": args.plan or ""}
-    rec = Recorder(Path(args.root) / args.session, meta, parse_plan(args.plan) if args.plan else None)
+    rec = Recorder(Path(args.root) / args.session, meta, parse_plan(args.plan) if args.plan else None,
+                   cue=Beeper() if args.beep else None)
     print("키: 1 빈 방 · 2 움직임 · 3 정지 · 4 낙상 · 0/스페이스 라벨 없음 · q 저장 후 종료", flush=True)
+    if args.beep:
+        print("소리: 삐-삐-삐(3·2·1) 뒤 높은 음 1번 빈 방 · 2번 움직임 · 3번 정지 · 4번 낙상 · "
+              "낮은 음 = 대기 · 내려가는 3음 = 계획 끝", flush=True)
     cfg = IngestConfig(port=args.port, hello_interval_s=0 if args.no_hello else DEFAULT_INGEST.hello_interval_s)
     meta = run(rec, cfg, Path(args.sessions_csv) if args.sessions_csv else None, args.duration)
     print(f"saved {rec.out_dir}: {meta['duration_s']}s, {meta['packets']} packets, "
