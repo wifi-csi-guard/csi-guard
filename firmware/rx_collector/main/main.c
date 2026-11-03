@@ -2,7 +2,8 @@
 // Message format: protocol/SPEC.md. Why these Wi-Fi settings: firmware/README.md.
 //
 // Wi-Fi credentials live in NVS; type `wifi <ssid> <password>` on the USB console to change them.
-// The ping rate too: `ping <hz>` (every receiver also hears the replies to the others' pings).
+// The ping rate too: `ping <hz>`. Only the router's frames addressed to this board are used:
+// with several receivers, replies meant for the others arrive with a different channel shape.
 // The Pi is found by its HELLO broadcast. Each second one status line is printed.
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,10 +55,11 @@ typedef struct {
 static QueueHandle_t s_queue;
 static EventGroupHandle_t s_wifi_events;
 static uint8_t s_bssid[6];
+static uint8_t s_own_mac[6];  // CSI only from router frames sent to us (see csi_cb)
 
 // Written by the Wi-Fi task (CSI callback); per-second ones are read and reset by the status line.
 static volatile uint32_t s_fmt_count[N_FORMATS];  // router frames per rx format, this second
-static volatile uint32_t s_other_mac, s_too_long, s_queue_drops;
+static volatile uint32_t s_other_mac, s_to_others, s_too_long, s_queue_drops;
 static volatile uint8_t s_lock_fmt = NO_FORMAT;
 static volatile uint16_t s_lock_len;
 static uint16_t s_cand_len[N_FORMATS], s_cand_count[N_FORMATS];
@@ -116,6 +118,12 @@ static void csi_cb(void *ctx, wifi_csi_info_t *info)
     const wifi_pkt_rx_ctrl_t *rx = &info->rx_ctrl;
     if (memcmp(info->mac, s_bssid, 6) != 0) {
         s_other_mac++;
+        return;
+    }
+    // Replies to other receivers' pings also come from the router, but their CSI looks different
+    // (2026-11-03: with 3 boards ~30 % of frames were isolated outliers vs 0 % with one board).
+    if (memcmp(info->dmac, s_own_mac, 6) != 0) {
+        s_to_others++;
         return;
     }
     uint8_t fmt = rx->cur_bb_format;
@@ -191,8 +199,8 @@ static void log_status(const struct sockaddr_in *dst, uint32_t sent_this_s)
             n += snprintf(formats + n, sizeof(formats) - n, " %s=%lu", fmt_name(f), (unsigned long)c);
         }
     }
-    uint32_t other = s_other_mac, ok = s_ping_ok, lost = s_ping_lost;
-    s_other_mac = s_ping_ok = s_ping_lost = 0;
+    uint32_t other = s_other_mac, to_others = s_to_others, ok = s_ping_ok, lost = s_ping_lost;
+    s_other_mac = s_to_others = s_ping_ok = s_ping_lost = 0;
 
     char sending[48];
     if (s_lock_fmt == NO_FORMAT) {
@@ -204,8 +212,8 @@ static void log_status(const struct sockaddr_in *dst, uint32_t sent_this_s)
     if (dst->sin_addr.s_addr) {
         inet_ntop(AF_INET, &dst->sin_addr, to, sizeof(to));
     }
-    ESP_LOGI(TAG, "router/s:%s | other MACs %lu | send %s | ping ok %lu lost %lu | sent %lu/s, dropped %lu | -> %s",
-             n ? formats : " none", (unsigned long)other, sending, (unsigned long)ok, (unsigned long)lost,
+    ESP_LOGI(TAG, "router/s:%s | to others %lu | other MACs %lu | send %s | ping ok %lu lost %lu | sent %lu/s, dropped %lu | -> %s",
+             n ? formats : " none", (unsigned long)to_others, (unsigned long)other, sending, (unsigned long)ok, (unsigned long)lost,
              (unsigned long)sent_this_s, (unsigned long)(s_queue_drops + s_send_fails + s_too_long), to);
 }
 
@@ -369,7 +377,7 @@ static int cmd_ping(int argc, char **argv)
     }
     int hz = atoi(argv[1]);
     if (argc != 2 || hz < 1 || hz > 1000) {
-        printf("usage: ping <hz>    1..1000; with N receivers on one router, about 100/N each\n");
+        printf("usage: ping <hz>    1..1000 (CSI per second from this board's own replies)\n");
         return 1;
     }
     nvs_handle_t h;
@@ -480,6 +488,7 @@ static void wifi_start(const char *ssid, const char *pass)
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &cfg));
     ESP_ERROR_CHECK(esp_wifi_start());
+    ESP_ERROR_CHECK(esp_wifi_get_mac(WIFI_IF_STA, s_own_mac));
     ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));  // modem sleep makes rx timestamps imprecise
 }
 
