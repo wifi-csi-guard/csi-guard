@@ -47,6 +47,7 @@ python -m pi.collect.record --session S001 --subject A --layout L1 --band 5g \
 | `moving:5, fall:3, still:7` × 3 | 걷다가 낙상 → 누운 채 유지 |
 
 - 계획과 실제가 어긋나면 진행자가 키로 고친다(`0`으로 그 구간을 빼는 게 가장 안전)
+- **혼자 수집**할 때는 `--beep`를 붙인다. 화면을 못 봐도 소리로 단계를 안다: 짧은 삐 3번(3·2·1) → 높은 음 1번 빈 방 · 2번 움직임 · 3번 정지 · 4번 낙상, 낮은 음 1번 = `none`(대기), 내려가는 3음 = 계획 끝. 이때 `empty`는 수행자 본인이 방 밖에 나가 있는 구간이다
 - 끝나면 `q` → `python -m pi.collect.session data/raw/sessions/S001`로 수신기별 프레임 수 · 빈 구간 · 라벨 시간을 확인
 
 ## 5. 저장 · 공유

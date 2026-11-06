@@ -118,3 +118,18 @@ def test_run_over_udp(tmp_path):
     th.join()
     assert meta["receivers"] == [3] and meta["packets"] == 50
     assert len(load_session(tmp_path / "S004").recordings[3]) == 50
+
+
+def test_recorder_beep_cues(tmp_path):
+    cues = []
+    rec = record.Recorder(tmp_path / "S005", {"session_id": "S005", "date": "d", "subject": "D"},
+                          plan=record.parse_plan("none:4,moving:4"), say=lambda m: None, cue=cues.append)
+    rec.start(0.0)
+    for i in range(900):
+        rec.tick(i / 100)
+    rec.finish(9.0)
+    assert cues == ["step:none", "tick", "tick", "tick", "step:moving", "end"]
+    beeps = [hz for hz, _ in record.cue_tones("step:moving") if hz]
+    assert len(beeps) == 2  # moving = key 2
+    assert len([hz for hz, _ in record.cue_tones("step:still") if hz]) == 3
+    assert record.cue_tones("step:none") == record.PAUSE_TONE
