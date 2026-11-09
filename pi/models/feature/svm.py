@@ -221,7 +221,8 @@ def main() -> None:
     if args.save:
         Path(args.save).parent.mkdir(parents=True, exist_ok=True)
         with open(args.save, "wb") as fh:
-            pickle.dump(SvmModel(args.c, ws.rate_hz, args.fall_threshold).fit(ws.x, ws.y), fh)
+            from pi.models.feature.svm import SvmModel as Saved  # not __main__.SvmModel when run with -m
+            pickle.dump(Saved(args.c, ws.rate_hz, args.fall_threshold).fit(ws.x, ws.y), fh)
         print(f"saved model trained on all rounds -> {args.save}")
 
 

@@ -70,6 +70,13 @@ def last_window(rec: CsiRecording, resample_cfg: ResampleConfig, window_cfg: Win
     return x
 
 
+def _frames_since(st, now: float, seconds: float) -> tuple[np.ndarray, np.ndarray]:
+    frames = [f for f in list(st.frames) if now - f.meta["host_t"] <= seconds]  # list(): one copy of the deque
+    if not frames:
+        return np.empty(0), np.empty((0, 0), np.complex64)
+    return np.array([f.meta["host_t"] for f in frames]), np.stack([f.csi for f in frames])
+
+
 class StateConfirmer:
     def __init__(self, confirm: int = 2, confirm_fall: int = 1, fall_window: int = 1):
         self.confirm, self.confirm_fall = confirm, confirm_fall
@@ -81,6 +88,12 @@ class StateConfirmer:
     def reset(self) -> None:
         self.state, self._candidate, self._count = None, None, 0
         self._recent.clear()
+
+    def force(self, label: str) -> bool:
+        """Sets the state at once (an event-level fall decision already waited for the stillness)."""
+        changed = label != self.state
+        self.state, self._candidate, self._count = label, label, self.confirm
+        return changed
 
     def update(self, label: str | None) -> bool:
         """Feeds one decision; returns True if the confirmed state changed."""
@@ -104,10 +117,17 @@ class StateConfirmer:
 
 class LiveDetector:
     def __init__(self, model, core: IngestCore, cfg: DetectorConfig = DEFAULT_DETECTOR,
-                 resample_cfg: ResampleConfig = DEFAULT_RESAMPLE, window_cfg: WindowConfig = DEFAULT_WINDOW):
+                 resample_cfg: ResampleConfig = DEFAULT_RESAMPLE, window_cfg: WindowConfig = DEFAULT_WINDOW,
+                 fall_events=None):
         self.model, self.core, self.cfg = model, core, cfg
+        # pi.models.feature.fall_event.LiveFallEvents: when given, only it decides falls
+        self.fall_events = fall_events
         self.resample_cfg, self.window_cfg = resample_cfg, window_cfg
         self.confirmer = StateConfirmer(cfg.confirm, cfg.confirm_fall, cfg.fall_window)
+
+    def _recent_frames(self, now: float) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+        seconds = self.fall_events.HISTORY_S
+        return {rx: _frames_since(st, now, seconds) for rx, st in self.core.receivers.items() if st.connected}
 
     def decide(self, now: float) -> Decision:
         # a little extra history so the resampled grid still covers a full window
@@ -134,6 +154,14 @@ class LiveDetector:
             probs = dict(zip(classes, map(float, mean)))
             pick = getattr(self.model, "labels_from_proba", None)  # SVM: fall threshold, not plain argmax
             raw = str(pick(mean[None])[0]) if pick else classes[int(mean.argmax())]
+        if self.fall_events is not None:
+            if raw == "fall":
+                raw = "moving"  # a single window can't tell a fall from walking; the event detector decides
+            ev = self.fall_events.check(self._recent_frames(now), now)
+            if ev:
+                probs = dict(probs, fall_event=round(ev[2], 3))
+                changed = self.confirmer.force("fall")
+                return Decision(now, per_rx, probs, "fall", self.confirmer.state, changed, ms, skipped)
         if not per_rx and not skipped and self.confirmer.state is not None:
             self.confirmer.reset()  # every receiver is gone: the old state is no longer known
             return Decision(now, {}, {}, None, None, True, 0.0, {})
@@ -169,7 +197,7 @@ def run(model, cfg: DetectorConfig = DEFAULT_DETECTOR, ingest_cfg: IngestConfig 
         on_decision: Callable[[Decision], None] | None = None, log_path: str | None = None,
         duration_s: float | None = None, on_status: Callable[[int, bool], None] | None = None,
         on_start: Callable[[IngestCore], None] | None = None,
-        on_packet: Callable[[bytes, float], None] | None = None) -> None:
+        on_packet: Callable[[bytes, float], None] | None = None, fall_events=None) -> None:
     """Blocks until duration_s (or Ctrl+C). on_start receives the IngestCore so a
     viewer (the dashboard) can read receiver statistics; on_packet gets every raw
     datagram with its host time (the dashboard records sessions from it)."""
@@ -181,7 +209,7 @@ def run(model, cfg: DetectorConfig = DEFAULT_DETECTOR, ingest_cfg: IngestConfig 
     core = IngestCore(ingest_cfg, on_status=status)
     if on_start:
         on_start(core)
-    det = LiveDetector(model, core, cfg)
+    det = LiveDetector(model, core, cfg, fall_events=fall_events)
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 20)
     sock.bind(("0.0.0.0", ingest_cfg.port))

@@ -150,6 +150,7 @@ def main() -> None:
     ap.add_argument("--sessions-root", default=str(drive / "sessions") if drive else "data/raw/sessions",
                     help="where collected sessions are saved (default: the Drive team folder if found)")
     ap.add_argument("--sessions-csv", default=str(drive / "sessions.csv") if drive else "data/sessions.csv")
+    ap.add_argument("--fall-model", default="data/models/fall_event.pkl", help="event-level fall model, if trained")
     args = ap.parse_args()
 
     state = DashboardState(DashboardConfig(http_port=args.http), notifiers=[print_alert])
@@ -157,14 +158,21 @@ def main() -> None:
     collect = CollectController(args.sessions_root, args.sessions_csv, on_event=state.add_event, synced=synced)
     collect.start_ticker()
     httpd = start_http(state, args.http, collect=collect)
-    print(f"model: {args.model}", flush=True)
+    fall_events = None
+    if Path(args.fall_model).exists():  # event-level fall detector (pi.models.feature.fall_event)
+        import pickle
+
+        from pi.models.feature.fall_event import LiveFallEvents
+        with open(args.fall_model, "rb") as f:
+            fall_events = LiveFallEvents(pickle.load(f))  # ponytail: pickle runs code; only our own models
+    print(f"model: {args.model}, falls: {args.fall_model if fall_events else 'window model'}", flush=True)
     print(f"dashboard on http://0.0.0.0:{args.http}  (collection: {args.sessions_root}"
           f"{', Drive' if synced else ', local only'})", flush=True)
     ingest = IngestConfig(port=args.port, hello_interval_s=0 if args.no_hello else DEFAULT_INGEST.hello_interval_s)
     try:
         live.run(live.load_model(args.model), DEFAULT_DETECTOR, ingest, on_decision=state.on_decision,
                  on_status=state.on_status, on_start=state.attach, log_path=args.log,
-                 on_packet=collect.on_packet)
+                 on_packet=collect.on_packet, fall_events=fall_events)
     finally:
         saved = collect.close()  # don't lose a session that was still recording
         if saved:
