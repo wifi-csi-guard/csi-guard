@@ -163,3 +163,13 @@ def test_csi_preview_bins_amplitude_per_receiver():
     lines = preview(core, now=109.99, seconds=20, rate_hz=20, with_img=False)["rx"]["2"]  # status tab
     assert "img" not in lines and lines["rows"] == 400 and len(lines["motion"]) == 400
     assert lines["motion"][-1] == r2["motion"][-1]
+
+
+def test_sessions_default_to_the_drive_team_folder(tmp_path, monkeypatch):
+    from pi.dashboard.server import drive_data_dir
+
+    monkeypatch.setenv("CSI_GUARD_DATA", str(tmp_path))
+    assert drive_data_dir() == tmp_path
+    snap = CollectController(tmp_path / "sessions", None, synced=True).snapshot()
+    assert snap["root"] == str(tmp_path / "sessions") and snap["synced"]
+    assert not CollectController(tmp_path, None).snapshot()["synced"]

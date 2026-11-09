@@ -169,6 +169,8 @@
                    padding: 18px 8px; cursor: pointer; opacity: .55; }
   .labels button.on { opacity: 1; outline: 3px solid var(--text); }
   .labels small { display: block; font-size: 11px; font-weight: 500; opacity: .85; }
+  #colWhere { font-size: 13px; margin-bottom: 8px; word-break: break-all; }
+  #colWhere.bad { color: var(--fall); font-weight: 700; }
   #colRecent { font-size: 13px; margin: 0; padding-left: 18px; color: var(--muted); }
 </style>
 </head>
@@ -310,7 +312,8 @@
       <div id="colError" class="warn"></div>
     </div>
     <div class="card">
-      <h2>최근 세션 (Drive에 올리기)</h2>
+      <h2>최근 세션</h2>
+      <div id="colWhere"></div>
       <ul id="colRecent"><li class="empty-note">없음</li></ul>
     </div>
   </section>
@@ -685,9 +688,12 @@ function renderCollect(d) {
   if (!c) { $("collectCard").innerHTML = '<p class="empty-note">이 대시보드는 수집 기능 없이 실행됐습니다</p>'; return; }
   collecting = c.recording;
   $("colSetup").hidden = c.recording; $("colRun").hidden = !c.recording;
+  const where = $("colWhere");
+  where.textContent = c.synced ? `Drive 자동 저장 · ${c.root}` : `Drive 폴더가 아님 · 이 PC에만 저장 · ${c.root}`;
+  where.className = c.synced ? "" : "bad";
   $("colRecent").innerHTML = (c.recent || []).length ? c.recent.map(s =>
     `<li>${esc(s.session)} · ${esc(COND[s.condition] || s.condition || "")} · ${s.duration_s}초 · 패킷 ${s.packets} · ` +
-    `수신기 ${esc(s.receivers.join(","))} · ${esc(s.labels.map(name).join("/"))} → ${esc(s.path)}</li>`).join("")
+    `수신기 ${esc(s.receivers.join(","))} · ${esc(s.labels.map(name).join("/"))}</li>`).join("")
     : '<li class="empty-note">없음</li>';
   if (!c.recording) {
     // suggest the next free ID once, and again whenever the typed ID has just been used (saved from any device)

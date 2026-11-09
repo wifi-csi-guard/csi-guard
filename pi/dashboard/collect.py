@@ -39,8 +39,10 @@ class CollectError(Exception):
 class CollectController:
     def __init__(self, root: str | Path, sessions_csv: str | Path | None,
                  clock: Callable[[], float] = time.monotonic,
-                 on_event: Callable[[str], None] | None = None, keep_recent: int = 10):
+                 on_event: Callable[[str], None] | None = None, keep_recent: int = 10,
+                 synced: bool = False):
         self.root = Path(root)
+        self.synced = synced  # root is inside the Drive team folder, so saved sessions are shared automatically
         self.sessions_csv = Path(sessions_csv) if sessions_csv else None
         self.clock = clock
         self.on_event = on_event
@@ -144,7 +146,8 @@ class CollectController:
     # --- output (HTTP thread) ---
     def snapshot(self) -> dict:
         with self._lock:
-            out = {"recording": self._rec is not None, "conditions": list(CONDITIONS), "recent": list(self._recent)}
+            out = {"recording": self._rec is not None, "conditions": list(CONDITIONS), "recent": list(self._recent),
+                   "root": str(self.root), "synced": self.synced}
             if self._rec is None:
                 out["next_session"] = self.next_session_id()
                 return out

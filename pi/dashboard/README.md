@@ -39,7 +39,7 @@ python -m pi.sim.fake_esp --wifall data/raw/wifall/WiFall --rx 1 2 3 --gap 0 --l
    - 계획: 표준 5분 · 낙상 5회 · 짧은 시험 30초 · 없음(버튼으로만) · 직접 입력
 3. **녹화 중 화면이 "지금 할 일"을 크게 보여 준다** (예: "모두 방 밖으로 나가세요" → "방 안을 자유롭게 움직이세요" → "의자에 앉아 가만히" → "매트 쪽으로 걸어가세요" → "지금 매트 위로 넘어지세요!" → "넘어진 채로 누워 있으세요"). 남은 초, 다음 할 일, 전체 진행 막대, 단계 목록이 함께 나오고, **음성 안내**가 새 할 일을 읽어 주고, 넘어지기 직전에는 삐 · 삐 · 삐 → 넘어지는 순간 긴 삐가 난다(라벨 경계에 맞춰 예약). 체크박스 하나로 끈다. 라벨은 계획대로 자동으로 바뀐다
 4. 언제든 큰 라벨 버튼이나 키보드 `1`~`4` · `0`/스페이스로 덮어쓴다
-5. `종료 · 저장` → `data/raw/sessions/<ID>/`에 저장, `data/sessions.csv`에 한 줄. 대시보드를 끄면 녹화 중인 세션은 저장하고 끝낸다
+5. `종료 · 저장` → Drive 팀 폴더 `X:\내 드라이브\csi-guard-data\sessions\<ID>\`에 저장, 같은 폴더 `sessions.csv`에 한 줄 (Drive가 없으면 `data/raw/sessions/`, 화면에 빨갛게 표시). 대시보드를 끄면 녹화 중인 세션은 저장하고 끝낸다
 
 **휴대폰으로 혼자 수집:** 같은 공유기에서 `http://<PC IP>:8000/#collect`를 열면 수집 탭이 열린다. 수행자가 휴대폰을 들고 라벨을 누르거나 소리 안내만 들으면 된다. Windows는 관리자 PowerShell에서 한 번:
 
@@ -47,7 +47,7 @@ python -m pi.sim.fake_esp --wifall data/raw/wifall/WiFall --rx 1 2 3 --gap 0 --l
 New-NetFirewallRule -DisplayName "csi-guard dashboard 8000" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Private,Public
 ```
 
-수집 폴더를 바꾸려면 `--sessions-root` · `--sessions-csv`.
+Drive 폴더는 `X:\내 드라이브\csi-guard-data`(또는 `My Drive`)를 자동으로 찾는다. 다른 위치면 환경 변수 `CSI_GUARD_DATA`, 한 번만 바꾸려면 `--sessions-root` · `--sessions-csv`.
 
 ## API
 | 경로 | 내용 |

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import threading
 import time
@@ -114,6 +115,22 @@ def start_http(state: DashboardState, port: int, host: str = "0.0.0.0",
     return httpd
 
 
+def drive_data_dir() -> Path | None:
+    """The team folder synced by Google Drive for Desktop (X:/내 드라이브/csi-guard-data), if this PC has it.
+
+    Saving sessions there shares them with no upload step. CSI_GUARD_DATA overrides the search."""
+    if env := os.environ.get("CSI_GUARD_DATA"):
+        return Path(env)
+    if os.name != "nt":
+        return None  # Pi: no Drive client; sessions stay in data/raw/sessions (copy with rclone)
+    for letter in "GHIJKLMNOPQRSTUVWXYZDEF":
+        for name in ("내 드라이브", "My Drive"):
+            p = Path(f"{letter}:/{name}/csi-guard-data")
+            if p.is_dir():
+                return p
+    return None
+
+
 def print_alert(event: dict) -> None:
     print(f"*** ALERT: {event['text']} ***", flush=True)
 
@@ -127,15 +144,19 @@ def main() -> None:
     ap.add_argument("--http", type=int, default=DEFAULT_DASHBOARD.http_port, help="dashboard port")
     ap.add_argument("--no-hello", action="store_true")
     ap.add_argument("--log", help="also write every decision to this CSV")
-    ap.add_argument("--sessions-root", default="data/raw/sessions", help="where collected sessions are saved")
-    ap.add_argument("--sessions-csv", default="data/sessions.csv")
+    drive = drive_data_dir()
+    ap.add_argument("--sessions-root", default=str(drive / "sessions") if drive else "data/raw/sessions",
+                    help="where collected sessions are saved (default: the Drive team folder if found)")
+    ap.add_argument("--sessions-csv", default=str(drive / "sessions.csv") if drive else "data/sessions.csv")
     args = ap.parse_args()
 
     state = DashboardState(DashboardConfig(http_port=args.http), notifiers=[print_alert])
-    collect = CollectController(args.sessions_root, args.sessions_csv, on_event=state.add_event)
+    synced = drive is not None and Path(args.sessions_root).resolve().is_relative_to(drive.resolve())
+    collect = CollectController(args.sessions_root, args.sessions_csv, on_event=state.add_event, synced=synced)
     collect.start_ticker()
     httpd = start_http(state, args.http, collect=collect)
-    print(f"dashboard on http://0.0.0.0:{args.http}  (collection: {args.sessions_root})", flush=True)
+    print(f"dashboard on http://0.0.0.0:{args.http}  (collection: {args.sessions_root}"
+          f"{', Drive' if synced else ', local only'})", flush=True)
     ingest = IngestConfig(port=args.port, hello_interval_s=0 if args.no_hello else DEFAULT_INGEST.hello_interval_s)
     try:
         live.run(live.load_model(args.model), DEFAULT_DETECTOR, ingest, on_decision=state.on_decision,

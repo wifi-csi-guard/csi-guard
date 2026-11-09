@@ -54,8 +54,17 @@ python -m pi.collect.record --session S001 --subject A --layout L1 --band 5g \
 
 ## 5. 저장 · 공유
 
-- 세션 폴더(`data/raw/sessions/<ID>/`)는 Git에 올리지 않는다. **Google Drive의 같은 이름 폴더로 업로드**
-- `data/sessions.csv`에 자동으로 한 줄 추가된다 → 이 파일만 커밋
+팀 Drive 폴더 `csi-guard-data`(공유 폴더, 각자 "내 드라이브에 바로가기 추가")를 Google Drive 데스크톱 앱이 `X:\내 드라이브\csi-guard-data`로 동기화한다. 대시보드는 이 폴더를 찾으면 **세션을 바로 그 안에 저장**하므로 따로 올릴 필요가 없다.
+
+```
+csi-guard-data/
+├── sessions/<ID>/   packets.bin · labels.csv · meta.json
+├── sessions.csv     세션 목록 (대시보드가 한 줄씩 추가)
+└── layout/          배치 사진 (L1.jpg, L2.jpg …)
+```
+
+- 수집 탭 아래 "최근 세션"에 `Drive 자동 저장 · <경로>`가 보이는지 확인한다. 빨간 "Drive 폴더가 아님"이면 이 PC에만 저장되는 것이다
+- Drive 앱이 없는 곳(Pi, CLI `pi.collect.record`)은 `data/raw/sessions/`에 저장되므로, 끝난 뒤 세션 폴더만 `sessions/`로 옮긴다
 - 세션 ID는 `S` + 세 자리 일련번호. 두 사람이 따로 수집하면 `S1xx`(김승제) · `S2xx`(노승민)으로 겹치지 않게
 
 ## 6. 양 목표 (첫 수집)
