@@ -31,8 +31,10 @@ def _motion(a: np.ndarray, k: int) -> np.ndarray:
 
 
 def preview(core, now: float, seconds: float = 10.0, rate_hz: float = 20.0, max_cols: int = 48,
-            motion_win_s: float = 0.5) -> dict:
-    """{"rx": {"<id>": {rows, cols, n_sub, seconds, img (base64 uint8 rows x cols), motion [rows]}}}"""
+            motion_win_s: float = 0.5, with_img: bool = True) -> dict:
+    """{"rx": {"<id>": {rows, cols, n_sub, seconds, img (base64 uint8 rows x cols), motion [rows]}}}
+
+    with_img=False leaves out `img` (the status tab only draws the motion index)."""
     out = {}
     nb = int(round(seconds * rate_hz))
     for rx_id, st in sorted(list(core.receivers.items())):
@@ -68,6 +70,9 @@ def preview(core, now: float, seconds: float = 10.0, rate_hz: float = 20.0, max_
         motion = [None] * nb  # last frame's motion index in each bin
         for i, m in zip(idx[keep], frame_motion[keep]):
             motion[i] = None if np.isnan(m) else round(float(m), 3)
+        if not with_img:
+            out[str(rx_id)] = {"rows": nb, "n_sub": n_sub, "seconds": seconds, "motion": motion}
+            continue
 
         finite = np.isfinite(img) & (img > 0)
         vmax = float(np.percentile(img[finite], 99)) if finite.any() else 1.0

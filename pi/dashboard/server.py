@@ -5,7 +5,7 @@ Then open http://<pi or pc ip>:8000 on any device on the same network.
 
 GET  /                    the page (static/index.html)
 GET  /api/state           current snapshot as JSON (the page polls this every second)
-GET  /api/csi             last 10 s of amplitude per receiver, downsampled (signal tab)
+GET  /api/csi             recent amplitude per receiver, downsampled (?seconds=2..30, ?img=0 for motion only)
 POST /api/ack             acknowledge the active fall alert
 POST /api/collect/start   {session, subject, layout, band, condition, note, plan} -> start recording
 POST /api/collect/label   {label: "empty" | "moving" | "still" | "fall" | null}
@@ -20,7 +20,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from pi.config import DEFAULT_DASHBOARD, DEFAULT_DETECTOR, DEFAULT_INGEST, DashboardConfig, IngestConfig
 from pi.dashboard import csi_preview
@@ -58,7 +58,8 @@ def make_handler(state: DashboardState, collect: CollectController | None = None
             return data
 
         def do_GET(self):
-            path = urlsplit(self.path).path  # ignore ?query (cache busters, phone browsers)
+            url = urlsplit(self.path)
+            path = url.path  # other query parameters are ignored (cache busters, phone browsers)
             if path in ("/", "/index.html"):
                 self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
             elif path == "/api/state":
@@ -67,7 +68,15 @@ def make_handler(state: DashboardState, collect: CollectController | None = None
                     snap["collect"] = collect.snapshot()
                 self._json(200, snap)
             elif path == "/api/csi":
-                self._json(200, csi_preview.preview(state.core, time.monotonic()) if state.core else {"rx": {}})
+                # ?seconds=2..30 (default 10), ?img=0 -> motion index only (status tab)
+                q = parse_qs(url.query)
+                try:
+                    seconds = min(max(float(q.get("seconds", ["10"])[0]), 2.0), 30.0)
+                except ValueError:
+                    seconds = 10.0
+                with_img = q.get("img", ["1"])[0] != "0"
+                self._json(200, csi_preview.preview(state.core, time.monotonic(), seconds=seconds, with_img=with_img)
+                           if state.core else {"rx": {}})
             else:
                 self._send(404, b"not found", "text/plain")
 

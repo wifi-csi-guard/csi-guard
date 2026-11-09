@@ -56,7 +56,7 @@
   #rxDots span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%;
                          margin-right: 5px; background: var(--c); vertical-align: 0; }
   .fignote { font-size: 11px; color: var(--muted); margin-top: 6px; }
-  #timeline { width: 100%; height: 40px; display: block; border-radius: 6px; background: var(--line); }
+  #live { width: 100%; height: 180px; display: block; border-radius: 8px; background: var(--bg); }
 
   /* signal tab */
   #rxCards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
@@ -137,10 +137,10 @@
       </div>
     </div>
     <div class="card">
-      <h2>최근 5분</h2>
-      <canvas id="timeline"></canvas>
-      <div class="axis"><span>5분 전</span><span>지금</span></div>
-      <div class="legend" id="legend"></div>
+      <h2>실시간 신호 · 움직임 (최근 20초)</h2>
+      <canvas id="live"></canvas>
+      <div class="axis"><span>20초 전</span><span>지금</span></div>
+      <div class="legend" id="liveLegend"></div>
     </div>
   </section>
 
@@ -230,7 +230,7 @@ function applyTab() {
   for (const t of ["status", "signal", "collect"]) $("tab-" + t).hidden = t !== tab;
   for (const a of document.querySelectorAll("nav a")) a.classList.toggle("on", a.dataset.tab === tab);
   if (last) render(last);
-  if (tab === "signal") pollCsi();
+  pollCsi();
 }
 window.addEventListener("hashchange", applyTab);
 
@@ -270,8 +270,7 @@ function setFigure(state) {
 }
 
 // ---------- status tab ----------
-$("legend").innerHTML = ORDER.map(s => `<span><span class="dot" style="background:${color(s)}"></span>${NAMES[s]}</span>`).join("") +
-  `<span><span class="dot" style="background:${color(null)}"></span>판정 없음</span>`;
+const RX_COLORS = ["#2f7de1", "#e08a1e", "#8e5bd8", "#14a3a3", "#c2417f"];  // one line per receiver
 $("ack").onclick = () => fetch("/api/ack", { method: "POST" }).then(poll);
 
 function renderStatus(d) {
@@ -284,17 +283,35 @@ function renderStatus(d) {
   $("rxDots").innerHTML = d.receivers.length ? d.receivers.map(r =>
     `<span style="--c:${r.connected ? "var(--ok)" : "var(--down)"}">rx${r.rx_id}${r.connected ? "" : " 끊김"}</span>`).join("")
     : '<span style="--c:var(--down)">수신기 없음</span>';
-  const cv = $("timeline"), w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+}
+
+// motion index of every receiver over the last 20 s, one line each (from /api/csi?img=0)
+function drawLive(rx) {
+  const cv = $("live"), w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
   if (!w) return;
   cv.width = w * dpr; cv.height = h * dpr;
   const g = cv.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
-  const span = 300, start = d.now - span, hs = d.history;
-  for (let i = 0; i < hs.length; i++) {
-    const a = Math.max(hs[i].t, start), b = i + 1 < hs.length ? hs[i + 1].t : d.now;
-    if (b <= start) continue;
-    g.fillStyle = color(hs[i].state);
-    g.fillRect((a - start) / span * w, 0, Math.max(1, (b - a) / span * w + 0.5), h);
+  const top = 0.3, pad = 6;  // same scale as the signal tab and csi_live.py
+  g.strokeStyle = css.getPropertyValue("--line"); g.lineWidth = 1;
+  for (const v of [0.1, 0.2]) {  // grid
+    const y = h - pad - v / top * (h - 2 * pad);
+    g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
   }
+  const ids = Object.keys(rx).sort((a, b) => a - b);
+  ids.forEach((id, k) => {
+    const r = rx[id];
+    g.strokeStyle = RX_COLORS[k % RX_COLORS.length]; g.lineWidth = 2; g.beginPath();
+    let pen = false;
+    r.motion.forEach((m, i) => {
+      if (m == null) { pen = false; return; }
+      const x = i / (r.rows - 1) * w, y = h - pad - Math.min(m / top, 1) * (h - 2 * pad);
+      pen ? g.lineTo(x, y) : g.moveTo(x, y); pen = true;
+    });
+    g.stroke();
+  });
+  $("liveLegend").innerHTML = ids.length ? ids.map((id, k) =>
+    `<span><span class="dot" style="background:${RX_COLORS[k % RX_COLORS.length]}"></span>rx${id}</span>`).join("") +
+    `<span>위로 갈수록 크게 움직임 (0 ~ 0.3)</span>` : '<span>수신기 신호를 기다리는 중</span>';
 }
 
 function renderAlert(d) {
@@ -359,6 +376,10 @@ function drawMotion(cv, r) {
 }
 
 async function pollCsi() {
+  if (tab === "status") {
+    try { drawLive((await (await fetch("/api/csi?seconds=20&img=0", { cache: "no-store" })).json()).rx); } catch (e) {}
+    return;
+  }
   if (tab !== "signal") return;
   try {
     const d = await (await fetch("/api/csi", { cache: "no-store" })).json();

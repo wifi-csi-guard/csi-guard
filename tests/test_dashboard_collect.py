@@ -155,3 +155,7 @@ def test_csi_preview_bins_amplitude_per_receiver():
     moving_end = [m for m in r2["motion"][-30:] if m is not None]
     assert max(still) < 0.01 and min(moving_end) > 0.1
     json.dumps(p)
+
+    lines = preview(core, now=109.99, seconds=20, rate_hz=20, with_img=False)["rx"]["2"]  # status tab
+    assert "img" not in lines and lines["rows"] == 400 and len(lines["motion"]) == 400
+    assert lines["motion"][-1] == r2["motion"][-1]
