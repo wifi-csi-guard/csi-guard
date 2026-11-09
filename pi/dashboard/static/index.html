@@ -510,8 +510,7 @@ async function pollCsi() {
 setInterval(pollCsi, 500);
 
 // ---------- collect tab ----------
-const PLANS = {  // data/PROTOCOL.md; each starts with time to leave the room / get ready (none = not used for training)
-  std: "none:15,empty:60,none:10,moving:60,still:60,moving:5,fall:3,still:7,moving:5,fall:3,still:7,moving:5,fall:3,still:7",
+const PLANS = {  // each starts with time to leave the room / get ready (none = not used for training); std · daily · all below
   fall: Array(5).fill("none:10,moving:5,fall:3,still:7").join(","),
   test: "none:5,empty:10,moving:10,still:10",
   "": "",
@@ -534,16 +533,10 @@ function guideFor(items, i, inStep) {
       if (next === "fall" && prev === "still")  // was lying on the mat (end of the still block or after a fall)
         return { now: "일어나서 매트 쪽으로 다시 걸어가세요", detail: "몇 걸음 물러났다가 매트로 · 곧 넘어집니다" };
       if (next === "fall") return { now: "매트 쪽으로 걸어가세요", detail: "곧 넘어집니다 · 매트 앞에서 멈추지 마세요" };
-      if (it.seconds >= 20) return { now: "방 안을 자유롭게 움직이세요", detail: "걷기 · 물건 집기 · 의자에 앉았다 일어서기를 섞어서" };
+      if (it.seconds >= 20) return { now: "방 안을 자유롭게 걸어 다니세요", detail: "걷기 · 물건 집기 · 팔 움직이기" };
       return { now: "움직이세요", detail: "걷거나 팔을 움직이세요" };
     case "still":
       if (prev === "fall") return { now: "넘어진 채로 가만히 누워 있으세요", detail: "일어나지 마세요 · 숨쉬기는 괜찮습니다" };
-      if (it.seconds >= 30) {  // PROTOCOL: sit 1/3 -> stand 1/3 -> lie on the mat 1/3
-        const part = Math.min(2, Math.floor(inStep / (it.seconds / 3)));
-        const sub = [["의자에 앉아 가만히 있으세요", "1/3 · 앉기"], ["일어서서 가만히 서 있으세요", "2/3 · 서기"],
-                     ["매트에 누워 가만히 있으세요", "3/3 · 눕기"]][part];
-        return { now: sub[0], detail: `${sub[1]} · 자세를 바꾸는 순간에는 '라벨 없음'(0)`, key: part };
-      }
       return { now: "가만히 있으세요", detail: "움직이지 마세요 · 숨쉬기는 괜찮습니다" };
     case "fall":
       return { now: "지금 매트 위로 넘어지세요!", detail: "무너지듯 · 손으로 짚고 · 머리 조심", urgent: true };
@@ -570,22 +563,24 @@ const planText = items => items.map(s => `${s.label ?? "none"}:${s.seconds}`).jo
 
 // Plan preview: short colored chips, a repeated block shown once with "× n".
 function shortName(items, i) {
+  const own = STEP_TEXT[planText(items)]?.[i];
+  if (own) return own[0];
   const s = items[i], prev = items[i - 1]?.label, next = items[i + 1]?.label;
   if (!s.label) return i === 0 || next === "empty" ? "나가기" : "준비";
   if (s.label === "empty") return "빈 방";
   if (s.label === "moving") return next === "fall" ? "매트로 이동" : "움직이기";
   if (s.label === "fall") return "넘어지기";
-  return prev === "fall" ? "누워 있기" : s.seconds >= 30 ? "앉기 · 서기 · 눕기" : "가만히";
+  return prev === "fall" ? "누워 있기" : "가만히";
 }
 
 function groupSteps(items) {  // [{start, k, n}]: k steps repeated n times
-  const same = (a, b) => a.label === b.label && a.seconds === b.seconds;
+  const key = items.map((s, i) => `${s.label}:${s.seconds}:${shortName(items, i)}`);  // same step = same name too
   const out = [];
   for (let i = 0; i < items.length;) {
     let best = { k: 1, n: 1 };
-    for (let k = 1; k <= 12; k++) {
+    for (let k = 1; k <= 24; k++) {  // a whole all-in-one round is 17 steps
       let n = 1;
-      while (i + (n + 1) * k <= items.length && items.slice(i, i + k).every((x, j) => same(x, items[i + n * k + j]))) n++;
+      while (i + (n + 1) * k <= items.length && key.slice(i, i + k).every((x, j) => x === key[i + n * k + j])) n++;
       if (n > 1 && n * k > best.n * best.k) best = { k, n };
     }
     out.push({ start: i, ...best });
@@ -626,10 +621,38 @@ $("planRows").addEventListener("click", e => {
 });
 $("planAdd").onclick = () => { planItems.push({ label: "moving", seconds: 10 }); editRows(); showPlan(); };
 
-PLANS.daily = "none:15,empty:60,none:10,moving:60,still:60";  // no falls: false alarms per condition
-// all-in-one: the same round 3 times, so the SVM can train on 2 rounds and test on the third
+// Presets whose steps carry their own instruction: [label, seconds, chip name, instruction, detail].
+// Posture changes (sit, stand, lie down slowly, get up) are `moving` and only holding a posture is `still`
+// (data/PROTOCOL.md 1), so lying down on purpose is a non-fall example the model must tell from a fall.
+const BASE_ROUND = [
+  [null, 15, "나가기", "방 밖으로 나가서 문을 닫으세요", "다른 방에서 기다립니다 · 방 안에 아무도 없어야 합니다"],
+  ["empty", 30, "빈 방", "방을 비워 두세요", "문은 닫은 채로 · 방문 앞에도 서 있지 마세요"],
+  [null, 10, "들어오기", "들어와서 문을 닫으세요", "기록 안 함 · 문은 매번 닫아 둡니다"],
+  ["moving", 30, "걷기", "방 안을 자유롭게 걸어 다니세요", "매트 주변도 지나가세요"],
+  ["moving", 3, "앉기", "의자에 앉으세요", ""],
+  ["still", 10, "앉아 있기", "앉은 채로 가만히 있으세요", "숨쉬기는 괜찮습니다"],
+  ["moving", 3, "일어서기", "일어서세요", ""],
+  ["still", 10, "서 있기", "선 채로 가만히 있으세요", "숨쉬기는 괜찮습니다"],
+  ["moving", 4, "천천히 눕기", "매트에 천천히 누우세요", "넘어지지 말고 손으로 짚으며 천천히"],
+  ["still", 10, "누워 있기", "누운 채로 가만히 있으세요", "숨쉬기는 괜찮습니다"],
+  ["moving", 4, "일어나기", "일어나서 매트에서 몇 걸음 떨어지세요", ""],
+];
+const FALL_CYCLE = [["moving", 5], ["fall", 3], ["still", 7]];  // texts from guideFor (countdown before the fall)
+const STEP_TEXT = {};  // plan text -> per step [chip name, instruction, detail] or null
+function definePlan(key, steps) {
+  PLANS[key] = planText(steps.map(([label, seconds]) => ({ label, seconds })));
+  STEP_TEXT[PLANS[key]] = steps.map(st => st[2] ? st.slice(2) : null);
+}
+const rep = (steps, n) => Array(n).fill(steps).flat();
+// all-in-one: the same round 3 times, so the SVM trains on 2 rounds and tests on the third
 // (each round starts with 빈 방; pi/models/feature/svm.py splits rounds there)
-PLANS.all = Array(3).fill("none:15,empty:30,none:10,moving:30,still:30,moving:5,fall:3,still:7,moving:5,fall:3,still:7").join(",");
+definePlan("all", rep([...BASE_ROUND, ...rep(FALL_CYCLE, 2)], 3));
+definePlan("std", [...BASE_ROUND, ...rep(FALL_CYCLE, 3)]);
+definePlan("daily", BASE_ROUND);  // no falls: false alarms per condition
+function guide(items, i, inStep) {
+  const t = STEP_TEXT[planText(items)]?.[i];
+  return t ? { now: t[1], detail: t[2] } : guideFor(items, i, inStep);
+}
 const PLAN_CARDS = [["all", "종합", "전부 3번 반복 · 낙상 6회"], ["std", "표준", "빈 방 · 움직임 · 정지 · 낙상 3회"], ["daily", "일상만", "빈 방 · 움직임 · 정지"],
   ["fall", "낙상만", "낙상 5회"], ["test", "시험", "장비 확인용"], ["custom", "직접 만들기", "단계를 골라서"],
   ["", "자유", "계획 없이 버튼으로"]];
@@ -743,13 +766,13 @@ function renderGuide(p) {
     if (!p) $("gSteps").innerHTML = "";
     return;
   }
-  const i = p.step - 1, g = guideFor(p.items, i, p.in_step_s), left = Math.ceil(p.left_s);
+  const i = p.step - 1, g = guide(p.items, i, p.in_step_s), left = Math.ceil(p.left_s);
   guide.style.setProperty("--gc", p.label ? color(p.label) : "var(--muted)");
   guide.classList.toggle("urgent", !!g.urgent);
   $("gTag").textContent = `지금 할 일 · ${p.step}/${p.steps}단계`;
   $("gNow").textContent = g.now; $("gDetail").textContent = g.detail; $("gCount").textContent = `${left}초`;
 
-  const nxt = p.items[i + 1] ? guideFor(p.items, i + 1, 0) : null;
+  const nxt = p.items[i + 1] ? guide(p.items, i + 1, 0) : null;
   $("gNext").textContent = nxt ? (left <= 3 ? `${left}초 뒤 → ${nxt.now}` : `다음: ${nxt.now}`) : "다음: 계획 끝";
   $("gNext").classList.toggle("soon", left <= 3 && !!nxt);
   const done = p.items.slice(0, i).reduce((a, s) => a + s.seconds, 0) + p.in_step_s;
