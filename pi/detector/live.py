@@ -30,6 +30,8 @@ from pi.dsp.window import window_size
 from pi.ingest.hello import HelloBroadcaster
 from pi.ingest.server import IngestCore
 
+REBOOT_JUMP_S = 1.0  # ESP clock going back more than this: the receiver restarted
+
 
 @dataclass
 class Decision:
@@ -45,12 +47,15 @@ class Decision:
 
 def last_window(rec: CsiRecording, resample_cfg: ResampleConfig, window_cfg: WindowConfig) -> np.ndarray | str:
     """The most recent full window (n_samples, n_sub), or the reason there is none."""
+    # a receiver that restarted (reflash, power) counts its ESP clock from 0 again: use only what came after
+    back = np.flatnonzero(np.diff(rec.t) < -REBOOT_JUMP_S)
+    start = back[-1] + 1 if len(back) else 0
     # UDP can reorder and a clip boundary can repeat a timestamp; resample needs strictly increasing t
-    order = np.argsort(rec.t, kind="stable")
+    order = start + np.argsort(rec.t[start:], kind="stable")
     keep = order[np.concatenate([[True], np.diff(rec.t[order]) > 0])]
     if len(keep) < 2:
         return "warming up"
-    if len(keep) < len(rec):
+    if len(keep) < len(rec) or np.any(keep != np.arange(len(rec))):
         rec = CsiRecording(rec.rx_id, rec.t[keep], rec.csi[keep], rec.rssi[keep], rec.meta)
     r = resample(rec, resample_cfg)
     n, _ = window_size(resample_cfg.rate_hz, window_cfg)
