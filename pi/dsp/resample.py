@@ -4,9 +4,12 @@ CSI arrives whenever a packet arrives, so spacing is uneven (and the adaptive
 rate switches between 50 and 500 /s). FFT/STFT and the models need a fixed
 rate, so everything is resampled to `rate_hz` first.
 
-Real and imaginary parts are interpolated linearly and separately. Grid points
-that fall inside a gap longer than `max_gap_s` are set to NaN instead of being
-made up.
+Amplitude is interpolated linearly, and the output CSI is that amplitude (phase
+0). ESP32 phase is random from packet to packet (no common clock), so
+interpolating complex values would shrink the amplitude between two packets by
+a random amount and look like motion. Every model uses amplitude only. Grid
+points that fall inside a gap longer than `max_gap_s` are set to NaN instead of
+being made up.
 """
 from __future__ import annotations
 
@@ -36,8 +39,7 @@ def resample(rec: CsiRecording, cfg: ResampleConfig = DEFAULT_RESAMPLE) -> CsiRe
     step = 1.0 / cfg.rate_hz
     t_new = rec.t[0] + np.arange(int(np.floor(rec.duration / step + 1e-9)) + 1) * step
 
-    real = _interp_columns(t_new, rec.t, rec.csi.real)
-    imag = _interp_columns(t_new, rec.t, rec.csi.imag)
+    amp = _interp_columns(t_new, rec.t, np.abs(rec.csi))
     rssi = np.interp(t_new, rec.t, rec.rssi).astype(np.float32)
 
     # mark grid points whose surrounding input samples are too far apart
@@ -45,12 +47,11 @@ def resample(rec: CsiRecording, cfg: ResampleConfig = DEFAULT_RESAMPLE) -> CsiRe
     gap = rec.t[right] - rec.t[right - 1]
     exact = np.isclose(rec.t[right - 1], t_new) | np.isclose(rec.t[right], t_new)
     in_gap = (gap > cfg.max_gap_s) & ~exact
-    real[in_gap] = np.nan
-    imag[in_gap] = np.nan
+    amp[in_gap] = np.nan
     rssi[in_gap] = np.nan
 
     meta = dict(rec.meta)
     meta.update(resample_hz=cfg.rate_hz, gap_fraction=float(in_gap.mean()))
     return CsiRecording(
-        rx_id=rec.rx_id, t=t_new, csi=(real + 1j * imag).astype(np.complex64), rssi=rssi, meta=meta,
+        rx_id=rec.rx_id, t=t_new, csi=amp.astype(np.complex64), rssi=rssi, meta=meta,
     )

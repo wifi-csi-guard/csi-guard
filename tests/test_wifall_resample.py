@@ -69,10 +69,17 @@ def make_rec(t, values):
 
 
 def test_resample_uniform_grid_and_linear_values():
-    rec = make_rec([0.0, 0.013, 0.031, 0.05], [0, 1.3 + 2.6j, 3.1 + 6.2j, 5 + 10j])  # value = 100*t*(1+2j)
+    rec = make_rec([0.0, 0.013, 0.031, 0.05], [0, 1.3 + 2.6j, 3.1 + 6.2j, 5 + 10j])  # amplitude = 100*t*|1+2j|
     out = resample(rec, ResampleConfig(rate_hz=100))
     np.testing.assert_allclose(out.t, [0, 0.01, 0.02, 0.03, 0.04, 0.05])
-    np.testing.assert_allclose(out.csi[:, 0], 100 * out.t * (1 + 2j), atol=1e-5)
+    np.testing.assert_allclose(out.csi[:, 0], 100 * out.t * abs(1 + 2j), atol=1e-5)
+
+
+def test_resample_keeps_amplitude_when_phase_jumps():
+    # ESP phase is random per packet: same amplitude 10, opposite phase -> stays 10 in between
+    rec = make_rec([0.0, 0.02], [10, -10])
+    out = resample(rec, ResampleConfig(rate_hz=100))
+    np.testing.assert_allclose(np.abs(out.csi[:, 0]), [10, 10, 10], atol=1e-5)
     assert out.meta["gap_fraction"] == 0
 
 
