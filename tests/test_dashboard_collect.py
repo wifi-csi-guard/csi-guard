@@ -115,11 +115,43 @@ def test_http_collect_endpoints(tmp_path):
         assert post("/api/collect/start", dict(FORM, session="../x"))[0] == 400
         assert post("/api/collect/start", FORM) == (200, {"session": "S101"})
         assert post("/api/collect/label", {"label": "fall"}) == (200, {})
-        snap = json.loads(urllib.request.urlopen(base + "/api/state").read())
+        snap = json.loads(urllib.request.urlopen(base + "/api/state?t=1").read())  # a query string is ignored
         assert snap["collect"]["recording"] and snap["collect"]["label"] == "fall"
+        assert "CSI Guard" in urllib.request.urlopen(base + "/?v=2").read().decode("utf-8")
+        assert json.loads(urllib.request.urlopen(base + "/api/csi").read()) == {"rx": {}}  # no detector attached
         assert any("수집 시작" in e["text"] for e in snap["events"])
         status, saved = post("/api/collect/stop", {})
         assert status == 200 and saved["session"] == "S101"
         assert post("/api/collect/stop", {})[0] == 409
     finally:
         httpd.shutdown()
+
+
+def test_csi_preview_bins_amplitude_per_receiver():
+    import base64
+
+    import numpy as np
+
+    from pi.config import IngestConfig
+    from pi.dashboard.csi_preview import preview
+    from pi.ingest.server import IngestCore
+
+    core = IngestCore(IngestConfig())
+    assert preview(core, 0.0) == {"rx": {}}
+    for i in range(1000):  # 10 s at 100 /s; rx 1 still, rx 2 changes in the last 2 s
+        now = 100.0 + i / 100
+        core.handle(encode(CsiPacket(rx_id=1, seq=i, esp_time_us=i * 10_000, rssi=-40,
+                                     csi=[0, 10] * 60, flags=CsiFlags.VALID)), now)
+        amp = 10 + (5 * (i % 2) if i >= 800 else 0)
+        core.handle(encode(CsiPacket(rx_id=2, seq=i, esp_time_us=i * 10_000, rssi=-40,
+                                     csi=[0, amp] * 60, flags=CsiFlags.VALID)), now)
+    p = preview(core, now=109.99, seconds=10, rate_hz=20, max_cols=48)["rx"]
+    assert set(p) == {"1", "2"}
+    r1, r2 = p["1"], p["2"]
+    assert (r1["rows"], r1["cols"], r1["n_sub"]) == (200, 30, 60)  # 60 subcarriers -> groups of 2
+    img = np.frombuffer(base64.b64decode(r1["img"]), np.uint8).reshape(200, 30)
+    assert (img[1:] > 0).all()  # every bin has data
+    still = [m for m in r1["motion"] if m is not None]
+    moving_end = [m for m in r2["motion"][-30:] if m is not None]
+    assert max(still) < 0.01 and min(moving_end) > 0.1
+    json.dumps(p)

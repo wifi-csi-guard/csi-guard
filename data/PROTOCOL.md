@@ -33,7 +33,7 @@
 
 한 세션 = 한 사람 · 한 배치 · 약 5분. 진행자는 PC 앞에서 `--plan`의 안내(카운트다운)를 보고 수행자에게 신호를 준다.
 
-**대시보드로 수집해도 된다** (`python -m pi.dashboard` → 화면 맨 아래 "데이터 수집", 휴대폰은 `/#collect`). 같은 계획 · 같은 키 · 같은 파일 형식이고, 연결 확인과 수집을 한 화면에서 한다. 사용법은 `pi/dashboard/README.md`. 아래 CLI도 그대로 쓸 수 있다.
+**대시보드로 수집해도 된다** (`python -m pi.dashboard` → 수집 탭, 휴대폰은 `/#collect`). 같은 계획 · 같은 키 · 같은 파일 형식이고, 연결 확인과 수집을 한 화면에서 한다. 사용법은 `pi/dashboard/README.md`. 아래 CLI도 그대로 쓸 수 있다.
 
 ```
 python -m pi.collect.record --session S001 --subject A --layout L1 --band 5g \

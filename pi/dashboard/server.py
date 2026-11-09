@@ -5,6 +5,7 @@ Then open http://<pi or pc ip>:8000 on any device on the same network.
 
 GET  /                    the page (static/index.html)
 GET  /api/state           current snapshot as JSON (the page polls this every second)
+GET  /api/csi             last 10 s of amplitude per receiver, downsampled (signal tab)
 POST /api/ack             acknowledge the active fall alert
 POST /api/collect/start   {session, subject, layout, band, condition, note, plan} -> start recording
 POST /api/collect/label   {label: "empty" | "moving" | "still" | "fall" | null}
@@ -16,10 +17,13 @@ import argparse
 import json
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pi.config import DEFAULT_DASHBOARD, DEFAULT_DETECTOR, DEFAULT_INGEST, DashboardConfig, IngestConfig
+from pi.dashboard import csi_preview
 from pi.dashboard.collect import CollectController, CollectError
 from pi.dashboard.state import DashboardState
 from pi.detector import live
@@ -54,28 +58,32 @@ def make_handler(state: DashboardState, collect: CollectController | None = None
             return data
 
         def do_GET(self):
-            if self.path in ("/", "/index.html"):
+            path = urlsplit(self.path).path  # ignore ?query (cache busters, phone browsers)
+            if path in ("/", "/index.html"):
                 self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
-            elif self.path == "/api/state":
+            elif path == "/api/state":
                 snap = state.snapshot()
                 if collect:
                     snap["collect"] = collect.snapshot()
                 self._json(200, snap)
+            elif path == "/api/csi":
+                self._json(200, csi_preview.preview(state.core, time.monotonic()) if state.core else {"rx": {}})
             else:
                 self._send(404, b"not found", "text/plain")
 
         def do_POST(self):
-            if self.path == "/api/ack":
+            path = urlsplit(self.path).path
+            if path == "/api/ack":
                 state.acknowledge()
                 self._send(200, b"{}", "application/json")
-            elif collect and self.path.startswith("/api/collect/"):
+            elif collect and path.startswith("/api/collect/"):
                 try:
-                    if self.path == "/api/collect/start":
+                    if path == "/api/collect/start":
                         self._json(200, collect.start(self._body()))
-                    elif self.path == "/api/collect/label":
+                    elif path == "/api/collect/label":
                         collect.set_label(self._body().get("label"))
                         self._json(200, {})
-                    elif self.path == "/api/collect/stop":
+                    elif path == "/api/collect/stop":
                         self._json(200, collect.stop())
                     else:
                         self._send(404, b"not found", "text/plain")
