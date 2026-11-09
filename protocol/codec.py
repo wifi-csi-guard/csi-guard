@@ -41,6 +41,9 @@ class CsiFlags(IntFlag):
     NONE = 0
     VALID = 1 << 0
     FIRST_WORD_INVALID = 1 << 1
+    BEAMFORMED = 1 << 2  # HE-SU frame sent with beamforming (HE-SIG-A2 B10): CSI includes the steering
+    STBC = 1 << 3  # HE-SIG-A2 B9
+    BEAM_CHANGE = 1 << 4  # HE-SIG-A1 B1
 
 
 class DecodeError(ValueError):

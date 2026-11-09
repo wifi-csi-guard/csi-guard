@@ -30,6 +30,9 @@ enum csi_ltf_type {
 
 #define CSI_FLAG_VALID (1u << 0)
 #define CSI_FLAG_FIRST_WORD_INVALID (1u << 1)
+#define CSI_FLAG_BEAMFORMED (1u << 2)  /* HE-SU: HE-SIG-A2 B10 */
+#define CSI_FLAG_STBC (1u << 3)        /* HE-SU: HE-SIG-A2 B9 */
+#define CSI_FLAG_BEAM_CHANGE (1u << 4) /* HE-SU: HE-SIG-A1 B1 */
 
 typedef struct __attribute__((packed)) {
     uint16_t magic;

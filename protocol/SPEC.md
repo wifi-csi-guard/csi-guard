@@ -13,6 +13,7 @@
 | v1 | 2026-10-25 | 초안 |
 | v1.1 | 2026-10-29 | ESP32-C5 실측 반영: HE20 서브캐리어 245개, i8로 충분, 레거시 CSI는 보내지 않음, 대역폭 80MHz 삭제 |
 | v1.2 | 2026-10-29 | `HELLO`(`msg_type = 3`, Pi → ESP 브로드캐스트) 추가. ESP가 Pi IP를 설정 없이 찾는다 |
+| v1.3 | 2026-11-09 | `flags` 비트 2 · 3 · 4(HE-SIG-A의 빔포밍 · STBC · Beam Change) 추가. 바이트 형식 · `version`은 그대로, 예전 수신기는 0을 보낸다 |
 
 ## 전송
 
@@ -56,6 +57,9 @@
 |---|---|---|
 | 0 | `VALID` | `rx_channel_estimate_info_vld`가 참. 0이면 Pi에서 버린다 |
 | 1 | `FIRST_WORD_INVALID` | CSI 앞 4바이트가 유효하지 않음 (ESP32-C5 하드웨어 제약). Pi에서 해당 서브캐리어를 결측 처리 |
+| 2 | `BEAMFORMED` | HE-SU 프레임의 HE-SIG-A2 Beamformed 비트. 공유기가 빔포밍해서 보낸 프레임은 CSI에 조향 행렬이 섞여, 빈 방에서도 모양이 바뀐다 |
+| 3 | `STBC` | HE-SIG-A2 STBC 비트 |
+| 4 | `BEAM_CHANGE` | HE-SIG-A1 Beam Change 비트 (앞부분과 HE-LTF의 공간 매핑이 다름) |
 
 - ESP는 CSI 값을 **가공하지 않고** 보낸다. 진폭 계산, 무효 바이트 처리는 Pi에서 한다.
 - 메시지 크기: `24 + 2 × n_sub` 바이트. HE20(245개)이면 514바이트라 UDP 한 개에 들어간다.
