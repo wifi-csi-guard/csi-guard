@@ -5,6 +5,7 @@
 // The ping rate too: `ping <hz>`. Only the router's frames addressed to this board are used:
 // with several receivers, replies meant for the others arrive with a different channel shape.
 // The Pi is found by its HELLO broadcast. Each second one status line is printed.
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,6 +14,7 @@
 #include "freertos/event_groups.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "driver/usb_serial_jtag.h"
 #include "esp_console.h"
 #include "esp_event.h"
 #include "esp_log.h"
@@ -329,7 +331,9 @@ static void csi_start(void)
         .acquire_csi_mu = true,
         .acquire_csi_dcm = true,
         .acquire_csi_beamformed = true,
-        .acquire_csi_he_stbc_mode = 2,
+        // 0 = the complete HE-LTF1. 2 sampled LTF1 and LTF2 alternately, i.e. neighbouring subcarriers
+        // from two space-time streams, so STBC frames of an empty room changed shape packet to packet.
+        .acquire_csi_he_stbc_mode = 0,
         .val_scale_cfg = 0,
         .dump_ack_en = false,
     };
@@ -446,6 +450,14 @@ static int cmd_wifi(int argc, char **argv)
     return 0;
 }
 
+// On a power bank or charger no host reads the USB console: its TX buffer fills, and the next log
+// line blocks forever, stopping the sender task while Wi-Fi still answers pings. With no host
+// (no USB SOF packets) log lines are dropped instead.
+static int log_if_host(const char *fmt, va_list args)
+{
+    return usb_serial_jtag_is_connected() ? vprintf(fmt, args) : 0;
+}
+
 static void console_start(void)
 {
     esp_console_repl_t *repl = NULL;
@@ -453,6 +465,7 @@ static void console_start(void)
     repl_cfg.prompt = "csi-guard>";
     esp_console_dev_usb_serial_jtag_config_t dev_cfg = ESP_CONSOLE_DEV_USB_SERIAL_JTAG_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_console_new_repl_usb_serial_jtag(&dev_cfg, &repl_cfg, &repl));
+    esp_log_set_vprintf(log_if_host);  // the REPL's driver blocks writes until a host reads them
     const esp_console_cmd_t cmds[] = {
         {
             .command = "wifi",
@@ -498,6 +511,14 @@ static void wifi_start(const char *ssid, const char *pass)
     strlcpy((char *)cfg.sta.password, pass, sizeof(cfg.sta.password));
     cfg.sta.threshold.authmode = pass[0] ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;  // WPA2 or better
     cfg.sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
+    // Don't offer to be a beamformee: a router then sends to this board without steering. Beamformed
+    // frames carry the router's steering matrix, which it updates by itself, so an empty room's CSI
+    // switched shape every few packets (home LG U+ router: 11-52 % of frames, S106).
+    cfg.sta.he_su_beamformee_disabled = 1;
+    cfg.sta.he_trig_su_bmforming_feedback_disabled = 1;
+    cfg.sta.he_trig_mu_bmforming_partial_feedback_disabled = 1;
+    cfg.sta.vht_su_beamformee_disabled = 1;
+    cfg.sta.vht_mu_beamformee_disabled = 1;
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &cfg));
     ESP_ERROR_CHECK(esp_wifi_start());
