@@ -5,6 +5,7 @@
 // The ping rate too: `ping <hz>`. Only the router's frames addressed to this board are used:
 // with several receivers, replies meant for the others arrive with a different channel shape.
 // The Pi is found by its HELLO broadcast. Each second one status line is printed.
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,6 +14,7 @@
 #include "freertos/event_groups.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "driver/usb_serial_jtag.h"
 #include "esp_console.h"
 #include "esp_event.h"
 #include "esp_log.h"
@@ -433,6 +435,14 @@ static int cmd_wifi(int argc, char **argv)
     return 0;
 }
 
+// On a power bank or charger no host reads the USB console: its TX buffer fills, and the next log
+// line blocks forever, stopping the sender task while Wi-Fi still answers pings. With no host
+// (no USB SOF packets) log lines are dropped instead.
+static int log_if_host(const char *fmt, va_list args)
+{
+    return usb_serial_jtag_is_connected() ? vprintf(fmt, args) : 0;
+}
+
 static void console_start(void)
 {
     esp_console_repl_t *repl = NULL;
@@ -440,6 +450,7 @@ static void console_start(void)
     repl_cfg.prompt = "csi-guard>";
     esp_console_dev_usb_serial_jtag_config_t dev_cfg = ESP_CONSOLE_DEV_USB_SERIAL_JTAG_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_console_new_repl_usb_serial_jtag(&dev_cfg, &repl_cfg, &repl));
+    esp_log_set_vprintf(log_if_host);  // the REPL's driver blocks writes until a host reads them
     const esp_console_cmd_t cmds[] = {
         {
             .command = "wifi",
