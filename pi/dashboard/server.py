@@ -139,7 +139,9 @@ def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description="Live detector with a web dashboard")
-    ap.add_argument("--model", default="data/models/cnn_wifall.pt")
+    # the SVM trained on our own sessions (pi.models.feature.svm) once it exists, else the WiFall CNN
+    svm = Path("data/models/svm.pkl")
+    ap.add_argument("--model", default=str(svm) if svm.exists() else "data/models/cnn_wifall.pt")
     ap.add_argument("--port", type=int, default=DEFAULT_INGEST.port, help="UDP port for receivers")
     ap.add_argument("--http", type=int, default=DEFAULT_DASHBOARD.http_port, help="dashboard port")
     ap.add_argument("--no-hello", action="store_true")
@@ -155,6 +157,7 @@ def main() -> None:
     collect = CollectController(args.sessions_root, args.sessions_csv, on_event=state.add_event, synced=synced)
     collect.start_ticker()
     httpd = start_http(state, args.http, collect=collect)
+    print(f"model: {args.model}", flush=True)
     print(f"dashboard on http://0.0.0.0:{args.http}  (collection: {args.sessions_root}"
           f"{', Drive' if synced else ', local only'})", flush=True)
     ingest = IngestConfig(port=args.port, hello_interval_s=0 if args.no_hello else DEFAULT_INGEST.hello_interval_s)

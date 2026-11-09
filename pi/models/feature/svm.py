@@ -19,6 +19,7 @@ import warnings
 from pathlib import Path
 
 import numpy as np
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
@@ -93,8 +94,10 @@ def features(x: np.ndarray, rate_hz: float = DEFAULT_RESAMPLE.rate_hz) -> np.nda
 class SvmModel:
     def __init__(self, c: float = 10.0, rate_hz: float = DEFAULT_RESAMPLE.rate_hz):
         self.rate_hz = rate_hz
-        # balanced: falls are a small share of the windows but count as much as the rest
-        self.clf = make_pipeline(StandardScaler(), SVC(C=c, gamma="scale", class_weight="balanced"))
+        # balanced: falls are a small share of the windows but count as much as the rest;
+        # probability: the live detector averages class probabilities over the receivers
+        svc = SVC(C=c, gamma="scale", class_weight="balanced")
+        self.clf = make_pipeline(StandardScaler(), CalibratedClassifierCV(svc, cv=3, ensemble=False))
 
     def fit(self, x: np.ndarray, y: np.ndarray) -> "SvmModel":
         self.clf.fit(features(x, self.rate_hz), y)
@@ -102,6 +105,14 @@ class SvmModel:
 
     def predict(self, x: np.ndarray) -> np.ndarray:
         return self.clf.predict(features(x, self.rate_hz))
+
+    # what pi.detector.live needs (same as the CNN)
+    @property
+    def classes(self) -> np.ndarray:
+        return self.clf.classes_
+
+    def predict_proba(self, x: np.ndarray) -> np.ndarray:
+        return self.clf.predict_proba(features(x, self.rate_hz))
 
 
 def split_rounds(segments: list[tuple[float, float, str]]) -> list[list[tuple[float, float, str]]]:

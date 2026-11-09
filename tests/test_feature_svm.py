@@ -74,3 +74,10 @@ def test_svm_on_an_all_in_one_session(tmp_path, monkeypatch, capsys):
     model = pickle.loads(save.read_bytes())
     pred = model.predict(ws.x)
     assert (pred == ws.y).mean() > 0.9 and (pred[ws.y == "fall"] == "fall").mean() > 0.6
+
+    # the live detector loads it like the CNN and averages predict_proba over receivers
+    from pi.detector.live import load_model
+    live = load_model(save)
+    p = live.predict_proba(ws.x[:5])
+    assert p.shape == (5, len(live.classes)) and np.allclose(p.sum(axis=1), 1)
+    assert set(live.classes) == {"empty", "moving", "still", "fall"}

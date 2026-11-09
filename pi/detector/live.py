@@ -132,7 +132,12 @@ class LiveDetector:
 
 
 def load_model(path: str | Path):
-    from pi.models.deep.cnn import CnnClassifier  # needs torch
+    """SVM (.pkl from pi.models.feature.svm) or CNN (.pt, needs torch)."""
+    if str(path).endswith(".pkl"):
+        import pickle
+        with open(path, "rb") as f:
+            return pickle.load(f)  # ponytail: pickle runs code on load; only load models we trained
+    from pi.models.deep.cnn import CnnClassifier
     return CnnClassifier.load(path)
 
 
