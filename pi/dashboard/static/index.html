@@ -55,7 +55,6 @@
   #rxDots { margin-top: 14px; display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
   #rxDots span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%;
                          margin-right: 5px; background: var(--c); vertical-align: 0; }
-  .fignote { font-size: 11px; color: var(--muted); margin-top: 6px; }
   #live { width: 100%; height: 180px; display: block; border-radius: 8px; background: var(--bg); }
 
   /* signal tab */
@@ -156,27 +155,23 @@
   <!-- ① 상태: 보호자 · 시연 -->
   <section class="tab" id="tab-status">
     <div class="card" id="hero">
+      <svg id="figure" viewBox="0 0 160 160" aria-label="판정된 자세"></svg>
       <div>
-        <svg id="figure" viewBox="0 0 160 160" aria-label="판정된 자세"></svg>
-        <div class="fignote">판정 결과를 그림으로 표시 (실제 자세 추적 아님)</div>
-      </div>
-      <div>
-        <p id="stateName">-</p>
-        <div id="stateMeta">수신기를 기다리는 중</div>
+        <p id="stateName">신호 없음</p>
+        <div id="stateMeta"></div>
         <div id="rxDots"></div>
       </div>
     </div>
     <div class="card">
-      <h2>실시간 신호 · 움직임 (최근 20초)</h2>
+      <h2>실시간 움직임</h2>
       <canvas id="live"></canvas>
-      <div class="axis"><span>20초 전</span><span>지금</span></div>
       <div class="legend" id="liveLegend"></div>
     </div>
   </section>
 
   <!-- ② 신호: 점검 · 개발 -->
   <section class="tab" id="tab-signal" hidden>
-    <div id="rxCards"><div class="card empty-note">수신기 신호를 기다리는 중</div></div>
+    <div id="rxCards"></div>
     <div class="tab two">
       <div class="card">
         <h2>수신기</h2>
@@ -268,7 +263,7 @@ const NAMES = { empty: "빈 방", moving: "움직임", still: "정지", fall: "�
 const ORDER = ["empty", "moving", "still", "fall"];
 const css = getComputedStyle(document.documentElement);
 const color = s => css.getPropertyValue("--" + (NAMES[s] ? s : "unknown")).trim();
-const name = s => s ? (NAMES[s] || s) : "알 수 없음";
+const name = s => s ? (NAMES[s] || s) : "신호 없음";
 const fmtT = t => { const m = Math.floor(t / 60), s = Math.floor(t % 60); return `${m}:${String(s).padStart(2, "0")}`; };
 const fmtDur = s => s < 60 ? `${Math.round(s)}초` : `${Math.floor(s / 60)}분 ${Math.round(s % 60)}초`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -306,11 +301,9 @@ function drawFigure(state) {
   const pose = state === "fall" ? (figPhase === 0 ? POSES.falling : POSES.lying)
              : state === "moving" ? (figPhase % 2 ? POSES.walkB : POSES.walkA) : POSES.stand;
   const c = state ? color(state) : "var(--unknown)";
-  const op = state ? 1 : 0.5;
-  svg.innerHTML = floor + `<g class="body" stroke="${c}" opacity="${op}">` +
+  svg.innerHTML = floor + `<g class="body" stroke="${c}" opacity="${state ? 1 : 0.5}">` +
     pose.lines.map(l => `<line x1="${l[0]}" y1="${l[1]}" x2="${l[2]}" y2="${l[3]}"/>`).join("") +
-    `<circle cx="${pose.head[0]}" cy="${pose.head[1]}" r="12" stroke="${c}" stroke-width="6"/></g>` +
-    (state ? "" : `<text x="80" y="20" text-anchor="middle" font-size="16" fill="var(--muted)">?</text>`);
+    `<circle cx="${pose.head[0]}" cy="${pose.head[1]}" r="12" stroke="${c}" stroke-width="6"/></g>`;
 }
 function setFigure(state) {
   if (state === figState) return;
@@ -328,13 +321,12 @@ $("ack").onclick = () => fetch("/api/ack", { method: "POST" }).then(poll);
 function renderStatus(d) {
   setFigure(d.state);
   const el = $("stateName");
-  el.textContent = name(d.state);
+  el.textContent = d.state ? name(d.state) : "신호 없음";
   el.style.color = d.state ? color(d.state) : "var(--muted)";
-  const n = d.receivers.filter(r => r.connected).length;
-  $("stateMeta").textContent = d.state ? `${fmtDur(d.since || 0)}째` : (n ? "판정 준비 중" : "연결된 수신기 없음");
+  $("stateMeta").textContent = d.state ? `${fmtDur(d.since || 0)}째` : "";
   $("rxDots").innerHTML = d.receivers.length ? d.receivers.map(r =>
     `<span style="--c:${r.connected ? "var(--ok)" : "var(--down)"}">rx${r.rx_id}${r.connected ? "" : " 끊김"}</span>`).join("")
-    : '<span style="--c:var(--down)">수신기 없음</span>';
+    : "";
 }
 
 // motion index of every receiver over the last 20 s, one line each (from /api/csi?img=0)
@@ -361,9 +353,8 @@ function drawLive(rx) {
     });
     g.stroke();
   });
-  $("liveLegend").innerHTML = ids.length ? ids.map((id, k) =>
-    `<span><span class="dot" style="background:${RX_COLORS[k % RX_COLORS.length]}"></span>rx${id}</span>`).join("") +
-    `<span>위로 갈수록 크게 움직임 (0 ~ 0.3)</span>` : '<span>수신기 신호를 기다리는 중</span>';
+  $("liveLegend").innerHTML = ids.map((id, k) =>
+    `<span><span class="dot" style="background:${RX_COLORS[k % RX_COLORS.length]}"></span>rx${id}</span>`).join("");
 }
 
 function renderAlert(d) {
@@ -437,7 +428,7 @@ async function pollCsi() {
     const d = await (await fetch("/api/csi", { cache: "no-store" })).json();
     const ids = Object.keys(d.rx).sort((a, b) => a - b);
     const box = $("rxCards");
-    if (!ids.length) { box.innerHTML = '<div class="card empty-note">수신기 신호를 기다리는 중</div>'; return; }
+    if (!ids.length) { box.innerHTML = ""; box.dataset.ids = ""; return; }
     if (box.dataset.ids !== ids.join(",")) {  // receivers appeared: rebuild the cards
       box.dataset.ids = ids.join(",");
       box.innerHTML = ids.map(id => `<div class="card rxcard"><h3>rx${id}</h3><div class="meta" id="m${id}"></div>
