@@ -120,14 +120,18 @@
   .plancards button { text-align: left; padding: 12px; }
   .plancards small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); margin-top: 3px; }
   .plancards b { float: right; font-size: 13px; color: var(--accent); }
-  #planDetails { margin-top: 10px; font-size: 14px; }
-  #planDetails summary { cursor: pointer; color: var(--muted); }
   .btn.big { display: block; width: 100%; font-size: 20px; padding: 16px; margin-top: 16px; border-radius: 12px; }
   .row.center { justify-content: center; font-size: 14px; color: var(--muted); gap: 18px; }
   #planTotal { font-weight: 700; color: var(--text); margin-left: 6px; }
-  #planPreview { margin: 6px 0 0; padding-left: 22px; font-size: 14px; max-height: 220px; overflow-y: auto; }
-  #planPreview li { padding: 2px 0; }
-  #planPreview li b { font-variant-numeric: tabular-nums; }
+  #planPreview { margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; }
+  #planPreview .arr { color: var(--muted); }
+  .pchip { padding: 4px 9px; border-radius: 999px; font-weight: 700; color: var(--c);
+           background: color-mix(in srgb, var(--c) 14%, transparent); white-space: nowrap; }
+  .pchip b { font-weight: 400; margin-left: 3px; }
+  .prep { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 6px;
+          border: 1.5px dashed var(--line); border-radius: 12px; }
+  .prep .times { font-weight: 800; margin-left: 2px; }
+  #planTotal { margin-left: auto; color: var(--muted); }
   .planrow { display: grid; grid-template-columns: 1.6em 1fr 90px 32px; gap: 6px; align-items: center; margin-top: 6px; }
   .planrow span { color: var(--muted); font-size: 13px; text-align: right; }
   .planrow select, .planrow input { font: inherit; font-size: 14px; color: var(--text); background: var(--bg);
@@ -246,7 +250,7 @@
         <div class="sect">
           <div class="sect-title"><span class="num">3</span>무엇을</div>
           <div class="plancards" id="planCards"></div>
-          <details id="planDetails"><summary>진행 순서 보기 <span id="planTotal"></span></summary><ol id="planPreview"></ol></details>
+          <div id="planPreview"></div>
           <div id="planEditor" hidden>
             <div id="planRows"></div>
             <button type="button" class="btn small" id="planAdd">+ 단계 추가</button>
@@ -529,20 +533,42 @@ let planItems = [];
 const parsePlan = t => t ? t.split(",").map(p => { const [l, s] = p.split(":"); return { label: l === "none" ? null : l, seconds: +s }; }) : [];
 const planText = items => items.map(s => `${s.label ?? "none"}:${s.seconds}`).join(",");
 
-function stepText(items, i) {
-  const s = items[i];
-  if (s.label === "still" && s.seconds >= 30 && items[i - 1]?.label !== "fall")
-    return `의자에 앉기 → 서기 → 매트에 눕기 (각 ${Math.round(s.seconds / 3)}초씩 가만히)`;
-  return guideFor(items, i, 0).now;
+// Plan preview: short colored chips, a repeated block shown once with "× n".
+function shortName(items, i) {
+  const s = items[i], prev = items[i - 1]?.label, next = items[i + 1]?.label;
+  if (!s.label) return i === 0 || next === "empty" ? "나가기" : "준비";
+  if (s.label === "empty") return "빈 방";
+  if (s.label === "moving") return next === "fall" ? "매트로 이동" : "움직이기";
+  if (s.label === "fall") return "넘어지기";
+  return prev === "fall" ? "누워 있기" : s.seconds >= 30 ? "앉기 · 서기 · 눕기" : "가만히";
+}
+
+function groupSteps(items) {  // [{start, k, n}]: k steps repeated n times
+  const same = (a, b) => a.label === b.label && a.seconds === b.seconds;
+  const out = [];
+  for (let i = 0; i < items.length;) {
+    let best = { k: 1, n: 1 };
+    for (let k = 1; k <= 4; k++) {
+      let n = 1;
+      while (i + (n + 1) * k <= items.length && items.slice(i, i + k).every((x, j) => same(x, items[i + n * k + j]))) n++;
+      if (n > 1 && n * k > best.n * best.k) best = { k, n };
+    }
+    out.push({ start: i, ...best });
+    i += best.k * best.n;
+  }
+  return out;
 }
 
 function showPlan() {
   $("fPlan").value = planText(planItems);
+  if (!planItems.length) { $("planPreview").innerHTML = '<span class="empty-note">계획 없음 · 라벨 버튼으로 기록</span>'; return; }
+  const chip = i => { const s = planItems[i];
+    return `<span class="pchip" style="--c:${s.label ? color(s.label) : "var(--muted)"}">${esc(shortName(planItems, i))}<b>${s.seconds}초</b></span>`; };
   const total = planItems.reduce((a, s) => a + s.seconds, 0);
-  $("planTotal").textContent = planItems.length ? `· ${planItems.length}단계 · 약 ${fmtDur(total)}` : "";
-  $("planPreview").innerHTML = planItems.length ? planItems.map((s, i) =>
-    `<li><span style="color:${s.label ? color(s.label) : "var(--muted)"}">${esc(stepText(planItems, i))}</span> · <b>${s.seconds}초</b></li>`).join("")
-    : '<li class="empty-note" style="list-style:none;margin-left:-22px">계획 없이 시작합니다. 동작에 맞춰 라벨 버튼을 누르세요</li>';
+  $("planPreview").innerHTML = groupSteps(planItems).map(g => {
+    const chips = Array.from({ length: g.k }, (_, j) => chip(g.start + j)).join("");
+    return g.n > 1 ? `<span class="prep">${chips}<span class="times">× ${g.n}</span></span>` : chips;
+  }).join('<span class="arr">→</span>') + `<span id="planTotal">총 ${fmtDur(total)}</span>`;
 }
 
 function editRows() {
@@ -586,7 +612,7 @@ function setPlan() {
   if (!custom) planItems = parsePlan(PLANS[planSel]);  // custom starts from whatever was selected before
   for (const b of $("planCards").children) b.classList.toggle("on", b.dataset.v === planSel);
   $("planEditor").hidden = !custom;
-  if (custom) { editRows(); $("planDetails").open = true; }
+  if (custom) editRows();
   showPlan();
 }
 setPlan();
