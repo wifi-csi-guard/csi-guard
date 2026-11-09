@@ -94,6 +94,19 @@
   .btn { font: inherit; font-weight: 700; border: 0; border-radius: 10px; padding: 10px 16px; cursor: pointer;
          background: var(--accent); color: #fff; }
   .btn.stop { background: var(--muted); }
+  .btn.small { padding: 6px 12px; font-size: 13px; margin-top: 6px; }
+  .hints { margin: 10px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); line-height: 1.6; }
+  .hints b { color: var(--text); }
+  .planhead { font-size: 12px; color: var(--muted); }
+  #planTotal { font-weight: 700; color: var(--text); margin-left: 6px; }
+  #planPreview { margin: 6px 0 0; padding-left: 22px; font-size: 14px; max-height: 220px; overflow-y: auto; }
+  #planPreview li { padding: 2px 0; }
+  #planPreview li b { font-variant-numeric: tabular-nums; }
+  .planrow { display: grid; grid-template-columns: 1.6em 1fr 90px 32px; gap: 6px; align-items: center; margin-top: 6px; }
+  .planrow span { color: var(--muted); font-size: 13px; text-align: right; }
+  .planrow select, .planrow input { font: inherit; font-size: 14px; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px; }
+  .planrow button { border: 0; background: var(--line); border-radius: 8px; height: 32px; cursor: pointer; color: var(--text); }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
   .warn { color: var(--fall); font-size: 13px; }
   .runhead { display: flex; justify-content: space-between; color: var(--muted); font-size: 14px; }
@@ -191,9 +204,9 @@
       <div id="colSetup">
         <ul class="check" id="colCheck"></ul>
         <div class="form" style="margin-top:12px">
-          <label>세션 ID<input id="fSession" placeholder="S101"></label>
-          <label>수행자<input id="fSubject" placeholder="A"></label>
-          <label>배치<input id="fLayout" placeholder="L1"></label>
+          <label>세션 ID (자동)<input id="fSession" placeholder="S101"></label>
+          <label>수행자 (동작하는 사람)<input id="fSubject" placeholder="예: A"></label>
+          <label>배치 (기기 놓은 위치)<input id="fLayout" value="L1"></label>
           <label>밴드<select id="fBand"><option value="5g">5GHz</option><option value="2.4g">2.4GHz</option></select></label>
           <label>조건<select id="fCond">
             <option value="base">기본 (밝음 · 가림 없음)</option><option value="dark">어두움 (불 끔)</option>
@@ -202,9 +215,23 @@
             <option value="std">표준 5분 (빈 방 · 움직임 · 정지 · 낙상 3회)</option><option value="fall">낙상 5회 (약 2분)</option>
             <option value="test">짧은 시험 30초</option><option value="">계획 없음 (버튼으로만)</option>
             <option value="custom">직접 입력</option></select></label>
-          <label class="full">계획 내용 (라벨:초, 쉼표로)<textarea id="fPlan" rows="2"></textarea></label>
+          <div class="full" id="planBox">
+            <div class="planhead">진행 순서 <span id="planTotal"></span></div>
+            <ol id="planPreview"></ol>
+            <div id="planEditor" hidden>
+              <div id="planRows"></div>
+              <button type="button" class="btn small" id="planAdd">+ 단계 추가</button>
+            </div>
+            <input type="hidden" id="fPlan">
+          </div>
           <label class="full">메모<input id="fNote" placeholder="예: 매트 위치 변경"></label>
         </div>
+        <ul class="hints">
+          <li><b>세션 ID</b>: 이번 녹화의 이름. 자동으로 다음 번호가 채워집니다 (김승제 S1xx · 노승민 S2xx)</li>
+          <li><b>수행자</b>: 걷고 넘어지는 사람의 짧은 코드. 사람마다 항상 같은 코드 (예: 김승제 A · 노승민 B)</li>
+          <li><b>배치</b>: 공유기와 수신기 3대를 놓은 위치의 이름. 처음 위치를 L1로 두고 사진을 찍어 두세요. 하나라도 옮기면 L2, L3…</li>
+          <li><b>조건</b>: 처음에는 '기본'. 어두움 · 장애물 · 벽 너머는 기본 데이터를 모은 뒤에</li>
+        </ul>
         <div class="row">
           <button class="btn" id="colStart">수집 시작</button>
           <label style="font-size:13px"><input type="checkbox" id="fBeep" checked> 소리 안내</label>
@@ -478,10 +505,55 @@ function speak(text) {
 const COND = { base: "기본", dark: "어두움", obstacle: "장애물", wall: "벽 너머" };
 let collecting = false, lastStep = null, lastCount = null, audio = null, suggested = false;
 
+// The plan is kept as "label:seconds,..." for the server, but shown as a numbered list of instructions,
+// and "직접 입력" edits it step by step instead of as text.
+const STEP_KINDS = [[null, "대기 (기록 안 함)"], ["empty", "빈 방"], ["moving", "움직임"], ["still", "정지"], ["fall", "낙상"]];
+let planItems = [];
+const parsePlan = t => t ? t.split(",").map(p => { const [l, s] = p.split(":"); return { label: l === "none" ? null : l, seconds: +s }; }) : [];
+const planText = items => items.map(s => `${s.label ?? "none"}:${s.seconds}`).join(",");
+
+function stepText(items, i) {
+  const s = items[i];
+  if (s.label === "still" && s.seconds >= 30 && items[i - 1]?.label !== "fall")
+    return `의자에 앉기 → 서기 → 매트에 눕기 (각 ${Math.round(s.seconds / 3)}초씩 가만히)`;
+  return guideFor(items, i, 0).now;
+}
+
+function showPlan() {
+  $("fPlan").value = planText(planItems);
+  const total = planItems.reduce((a, s) => a + s.seconds, 0);
+  $("planTotal").textContent = planItems.length ? `· ${planItems.length}단계 · 약 ${fmtDur(total)}` : "";
+  $("planPreview").innerHTML = planItems.length ? planItems.map((s, i) =>
+    `<li><span style="color:${s.label ? color(s.label) : "var(--muted)"}">${esc(stepText(planItems, i))}</span> · <b>${s.seconds}초</b></li>`).join("")
+    : '<li class="empty-note" style="list-style:none;margin-left:-22px">계획 없이 시작합니다. 동작에 맞춰 라벨 버튼을 누르세요</li>';
+}
+
+function editRows() {
+  $("planRows").innerHTML = planItems.map((s, i) =>
+    `<div class="planrow" data-i="${i}"><span>${i + 1}</span>
+      <select>${STEP_KINDS.map(([v, t]) => `<option value="${v ?? ""}"${(s.label ?? "") === (v ?? "") ? " selected" : ""}>${t}</option>`).join("")}</select>
+      <input type="number" min="1" max="600" value="${s.seconds}" aria-label="초">
+      <button type="button" title="삭제">✕</button></div>`).join("");
+}
+$("planRows").addEventListener("input", e => {
+  const row = e.target.closest(".planrow"); if (!row) return;
+  const s = planItems[+row.dataset.i];
+  if (e.target.tagName === "SELECT") s.label = e.target.value || null;
+  else s.seconds = Math.max(1, Math.min(600, Math.round(+e.target.value) || 1));
+  showPlan();
+});
+$("planRows").addEventListener("click", e => {
+  const row = e.target.closest(".planrow");
+  if (row && e.target.tagName === "BUTTON") { planItems.splice(+row.dataset.i, 1); editRows(); showPlan(); }
+});
+$("planAdd").onclick = () => { planItems.push({ label: "moving", seconds: 10 }); editRows(); showPlan(); };
+
 function setPlan() {
-  const v = $("fPlanSel").value;
-  if (v !== "custom") $("fPlan").value = PLANS[v];
-  $("fPlan").readOnly = v !== "custom";
+  const v = $("fPlanSel").value, custom = v === "custom";
+  if (!custom) planItems = parsePlan(PLANS[v]);  // custom starts from whatever was selected before
+  $("planEditor").hidden = !custom;
+  if (custom) editRows();
+  showPlan();
 }
 $("fPlanSel").onchange = setPlan; setPlan();
 
