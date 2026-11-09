@@ -288,7 +288,6 @@
         </div>
         <button class="btn big" id="colStart">수집 시작</button>
         <div class="row center">
-          <label><input type="checkbox" id="fBeep" checked> 소리</label>
           <label><input type="checkbox" id="fVoice" checked> 음성 안내</label>
         </div>
       </div>
@@ -646,7 +645,7 @@ function setPlan() {
 setPlan();
 
 function beep(freq = 880, ms = 120) {
-  if (!audio || !$("fBeep").checked) return;
+  if (!audio || !$("fVoice").checked) return;
   const o = audio.createOscillator(), g = audio.createGain();
   o.frequency.value = freq; g.gain.value = 0.15; o.connect(g); g.connect(audio.destination);
   o.start(); o.stop(audio.currentTime + ms / 1000);
@@ -745,23 +744,18 @@ function renderGuide(p) {
     `<span class="${k < i ? "done" : k === i ? "now" : ""}" style="${k === i ? `background:${s.label ? color(s.label) : "var(--muted)"}` : ""}">` +
     `${s.label ? name(s.label) : "대기"} ${s.seconds}초</span>`).join("");
 
-  // sound: higher tone when a step starts, short beeps for 3-2-1; voice reads each new instruction,
-  // and before a fall counts "삼 · 이 · 일" then says "시작!" so the fall lands on the label boundary
-  // (scheduled from the remaining time, not polled, so "시작!" is on time)
-  if (lastStep !== null && p.step !== lastStep) beep(1320, 250);
-  else if (left >= 1 && left <= 3 && left !== lastCount && nxt) {
-    beep(880, 90);
-    if (p.items[i + 1].label === "fall" && countedStep !== p.step + 1) {
-      countedStep = p.step + 1;
-      countTimers = ["삼", "이", "일", "시작!"].map((w, k) => setTimeout(() => speak(w), p.left_s * 1000 - (3 - k) * 1000));
-    }
+  // voice reads each new instruction; before a fall, beep 3-2-1 and a long beep exactly at the fall
+  // (scheduled from the remaining time when the countdown begins, not polled, so it lands on the label boundary)
+  if (left >= 1 && left <= 3 && p.items[i + 1]?.label === "fall" && countedStep !== p.step + 1) {
+    countedStep = p.step + 1;
+    countTimers = [3, 2, 1, 0].map(k => setTimeout(() => k ? beep(880, 120) : beep(1320, 450), p.left_s * 1000 - k * 1000));
   }
   lastStep = p.step; lastCount = left;
   const key = `${p.step}:${g.key ?? ""}`;
   if (key !== spokenKey) {
     // short voice line before a fall, so the 3-2-1 countdown doesn't cut it off
     const say = p.label === "fall" ? "시작!" : p.items[i + 1]?.label === "fall" ? "매트로 이동" : g.now;
-    if (!(p.label === "fall" && countedStep === p.step)) speak(say);
+    if (!(p.label === "fall" && countedStep === p.step)) speak(say);  // the long beep is the fall cue
     spokenKey = key;
   }
 }
