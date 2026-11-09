@@ -105,7 +105,13 @@
   .chip.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
   .chip.bad { background: color-mix(in srgb, var(--down) 15%, transparent); color: var(--down); }
   .form2 { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  @media (min-width: 760px) { .form2 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .setup2 { display: grid; gap: 16px; }
+  @media (min-width: 760px) { .setup2 { grid-template-columns: minmax(0, 1fr) 340px; } }
+  .layoutfig { margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+  .layoutfig figcaption { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+  .layoutfig svg { display: block; width: 100%; height: auto; }
+  .layoutfig ul { margin: 8px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); line-height: 1.6; }
+  .layoutfig b { color: var(--text); }
   .form2 label, .note { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 700; }
   .form2 small { font-size: 12px; font-weight: 400; color: var(--muted); }
   .form2 input, .form2 select, .note input { font: inherit; font-size: 16px; font-weight: 400; color: var(--text);
@@ -234,6 +240,7 @@
         </div>
         <div class="sect">
           <div class="sect-title"><span class="num">2</span>누가 · 어디서</div>
+          <div class="setup2"><div>
           <div class="form2">
             <label>수행자<input id="fSubject" placeholder="A 또는 B"><small>걷고 넘어지는 사람</small></label>
             <label>배치<input id="fLayout" value="L1"><small>기기를 옮기면 L2</small></label>
@@ -246,6 +253,40 @@
             <button type="button" data-v="obstacle">장애물</button><button type="button" data-v="wall">벽 너머</button>
           </div>
           <input type="hidden" id="fCond" value="base">
+          </div>
+          <figure class="layoutfig">
+            <figcaption>기본 배치 (L1) · 위에서 본 그림</figcaption>
+            <svg viewBox="0 0 340 250" role="img" aria-label="공유기와 수신기 3대가 매트를 사이에 두고 마주 보는 배치">
+              <rect x="6" y="6" width="328" height="238" rx="6" fill="none" stroke="var(--text)" stroke-width="3"/>
+              <rect x="118" y="88" width="112" height="84" rx="6" fill="color-mix(in srgb, var(--fall) 14%, transparent)" stroke="var(--fall)" stroke-dasharray="5 4"/>
+              <text x="174" y="112" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fall)">매트</text>
+              <text x="174" y="158" text-anchor="middle" font-size="11" fill="var(--fall)">걷고 넘어지는 곳</text>
+              <g stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="6 5" opacity=".75">
+                <line x1="44" y1="130" x2="292" y2="56"/><line x1="44" y1="130" x2="292" y2="130"/><line x1="44" y1="130" x2="292" y2="204"/>
+              </g>
+              <text x="174" y="64" text-anchor="middle" font-size="11" fill="var(--muted)">신호가 매트 위를 지나가게 · 2~5m</text>
+              <rect x="18" y="114" width="28" height="32" rx="5" fill="var(--text)"/>
+              <text x="32" y="135" text-anchor="middle" font-size="11" font-weight="700" fill="var(--card)">AP</text>
+              <text x="14" y="166" font-size="11" font-weight="700" fill="var(--text)">공유기</text>
+              <text x="14" y="180" font-size="10" fill="var(--muted)">책상 높이</text>
+              <g font-size="11" font-weight="700" fill="var(--text)" text-anchor="end">
+                <circle cx="300" cy="52" r="11" fill="var(--accent)"/><text x="300" y="56" text-anchor="middle" fill="#fff" font-size="10">1</text>
+                <text x="284" y="34">rx1 · 높이 1m</text>
+                <circle cx="300" cy="130" r="11" fill="var(--accent)"/><text x="300" y="134" text-anchor="middle" fill="#fff" font-size="10">3</text>
+                <text x="284" y="112">rx3 · 높이 1m</text>
+                <circle cx="300" cy="208" r="11" fill="var(--accent)"/><text x="300" y="212" text-anchor="middle" fill="#fff" font-size="10">2</text>
+                <text x="284" y="236">rx2 · 바닥에서 30~50cm</text>
+              </g>
+              <path d="M14 16 h16 v10 h-16 z M30 19 l7 -3 v14 l-7 -3" fill="var(--muted)"/>
+              <text x="42" y="26" font-size="10" fill="var(--muted)">카메라 자리 (조건 사진용)</text>
+            </svg>
+            <ul>
+              <li>공유기와 수신기 3대가 <b>매트를 사이에 두고 마주 보게</b></li>
+              <li>rx2만 낮게: 바닥에 쓰러진 사람을 잡는 용도</li>
+              <li>자리를 바닥에 테이프로 표시하고 사진 찍기. 옮기면 L2</li>
+            </ul>
+          </figure>
+          </div>
         </div>
         <div class="sect">
           <div class="sect-title"><span class="num">3</span>무엇을</div>
