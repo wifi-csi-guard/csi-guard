@@ -67,11 +67,16 @@ def window_features(a: np.ndarray, rate_hz: float) -> np.ndarray:
         warnings.simplefilter("ignore", RuntimeWarning)
         col = np.nanmean(a, axis=0)
         a = np.where(np.isfinite(a), a, col)  # short resampling gaps -> column mean
-        rel = a / (np.mean(a) + 1e-9)  # AGC: only relative amplitude means anything
-    s = _moving_avg(rel, max(1, int(round(SMOOTH_S * rate_hz))))
+        # ESP changes its receive gain (AGC) packet by packet: on real sessions the whole-band level of an
+        # empty room jumps by ~20-35 % within 2 s. Dividing each packet by its own mean keeps only the shape
+        # across subcarriers, which is what a person changes; the level itself is kept as the band features.
+        level = a.mean(axis=1, keepdims=True)
+        rel = a / (level + 1e-9)
+    k_s = max(1, int(round(SMOOTH_S * rate_hz)))
+    s = _moving_avg(rel, k_s)
 
-    motion = s.std(axis=0)  # per subcarrier: how much it changes in this window
-    band = s.mean(axis=1)  # whole-band level over time
+    motion = s.std(axis=0)  # per subcarrier: how much the shape changes in this window
+    band = _moving_avg(level / (level.mean() + 1e-9), k_s)[:, 0]  # whole-band level over time (gain + body)
     k = max(2, int(round(BURST_S * rate_hz)))
     n_sub_win = len(s) // k
     burst = s[: n_sub_win * k].reshape(n_sub_win, k, -1).std(axis=1).mean(axis=1)
