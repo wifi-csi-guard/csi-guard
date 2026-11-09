@@ -3,8 +3,10 @@
 Every `hop_s` the last window of each connected receiver is resampled, cut
 to exactly one window and classified. Receiver probabilities are averaged
 into one room state, and `StateConfirmer` only changes the shown state after
-the same label wins `confirm` decisions in a row (fall uses `confirm_fall`,
-kept short for the 3 s alert target).
+the same label wins `confirm` decisions in a row. A fall is confirmed when it
+wins `confirm_fall` of the last `fall_window` decisions (2 of 3), so a single
+stray window doesn't raise an alert but the 3 s target still holds. A model
+with `labels_from_proba` (the SVM) applies its own fall threshold.
 
 Run: python -m pi.detector.live --model data/models/cnn_wifall.pt
 Test without hardware: python -m pi.sim.fake_esp --wifall data/raw/wifall/WiFall --loop
@@ -16,7 +18,8 @@ import csv
 import socket
 import sys
 import time
-from dataclasses import dataclass, field
+from collections import deque
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable
 
@@ -68,17 +71,20 @@ def last_window(rec: CsiRecording, resample_cfg: ResampleConfig, window_cfg: Win
 
 
 class StateConfirmer:
-    def __init__(self, confirm: int = 2, confirm_fall: int = 1):
+    def __init__(self, confirm: int = 2, confirm_fall: int = 1, fall_window: int = 1):
         self.confirm, self.confirm_fall = confirm, confirm_fall
         self.state: str | None = None
         self._candidate: str | None = None
         self._count = 0
+        self._recent: deque[str | None] = deque(maxlen=max(1, fall_window, confirm_fall))
 
     def reset(self) -> None:
         self.state, self._candidate, self._count = None, None, 0
+        self._recent.clear()
 
     def update(self, label: str | None) -> bool:
         """Feeds one decision; returns True if the confirmed state changed."""
+        self._recent.append(label)
         if label is None:
             self._candidate, self._count = None, 0
             return False
@@ -86,8 +92,11 @@ class StateConfirmer:
             self._count += 1
         else:
             self._candidate, self._count = label, 1
-        need = self.confirm_fall if label == "fall" else self.confirm
-        if label != self.state and self._count >= need:
+        if label == "fall":
+            ok = sum(x == "fall" for x in self._recent) >= self.confirm_fall
+        else:
+            ok = self._count >= self.confirm
+        if label != self.state and ok:
             self.state = label
             return True
         return False
@@ -98,7 +107,7 @@ class LiveDetector:
                  resample_cfg: ResampleConfig = DEFAULT_RESAMPLE, window_cfg: WindowConfig = DEFAULT_WINDOW):
         self.model, self.core, self.cfg = model, core, cfg
         self.resample_cfg, self.window_cfg = resample_cfg, window_cfg
-        self.confirmer = StateConfirmer(cfg.confirm, cfg.confirm_fall)
+        self.confirmer = StateConfirmer(cfg.confirm, cfg.confirm_fall, cfg.fall_window)
 
     def decide(self, now: float) -> Decision:
         # a little extra history so the resampled grid still covers a full window
@@ -123,7 +132,8 @@ class LiveDetector:
             per_rx = {rx: dict(zip(classes, map(float, row))) for rx, row in zip(rx_ids, p)}
             mean = p.mean(axis=0)
             probs = dict(zip(classes, map(float, mean)))
-            raw = classes[int(mean.argmax())]
+            pick = getattr(self.model, "labels_from_proba", None)  # SVM: fall threshold, not plain argmax
+            raw = str(pick(mean[None])[0]) if pick else classes[int(mean.argmax())]
         if not per_rx and not skipped and self.confirmer.state is not None:
             self.confirmer.reset()  # every receiver is gone: the old state is no longer known
             return Decision(now, {}, {}, None, None, True, 0.0, {})
@@ -234,7 +244,7 @@ def main() -> None:
 
     model = load_model(args.model)
     ingest = IngestConfig(port=args.port, hello_interval_s=0 if args.no_hello else DEFAULT_INGEST.hello_interval_s)
-    cfg = DetectorConfig(hop_s=args.hop, confirm=DEFAULT_DETECTOR.confirm, confirm_fall=DEFAULT_DETECTOR.confirm_fall)
+    cfg = replace(DEFAULT_DETECTOR, hop_s=args.hop)
     run(model, cfg, ingest, log_path=args.log, duration_s=args.duration)
 
 

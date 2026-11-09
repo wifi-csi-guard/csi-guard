@@ -58,7 +58,10 @@ DEFAULT_TARGETS = EvalTargets()
 class DetectorConfig:
     hop_s: float = 1.0  # one live decision per this many seconds
     confirm: int = 2  # same label this many decisions in a row before the shown state changes
-    confirm_fall: int = 1  # fall is confirmed faster (alert within 3 s)
+    # fall: confirmed once it wins confirm_fall of the last fall_window decisions (2 of 3, the same final
+    # rule as the Valeo in-cabin radar SVM): one stray window no longer raises an alert, still within ~3 s
+    confirm_fall: int = 2
+    fall_window: int = 3
 
 
 DEFAULT_DETECTOR = DetectorConfig()

@@ -8,6 +8,11 @@ One "all-in-one" session (dashboard plan 종합) repeats the same rounds of
 person, so it is evaluated round by round: train on the other rounds, test on
 the held-out one (no window of the test round is ever seen in training).
 
+Borrowed from the Valeo in-cabin radar SVM (LPD): standardized window features
+including linear-regression slopes over the window, a tuned score threshold for
+the alarm class instead of plain argmax (here: fall probability >= threshold),
+and a final 2-of-3 vote over recent windows (pi.detector.live StateConfirmer).
+
     python -m pi.models.feature.svm "G:/내 드라이브/csi-guard-data/sessions/S101"
 """
 from __future__ import annotations
@@ -26,9 +31,9 @@ from sklearn.svm import SVC
 
 from pi.config import DEFAULT_RESAMPLE
 from pi.eval.dataset import WindowSet, build
-from pi.eval.evaluate import cross_validate
-from pi.eval.metrics import format_report
-from pi.eval.split import leave_one_group_out
+from pi.config import LABELS
+from pi.eval.metrics import format_report, report
+from pi.eval.split import assert_no_leak, leave_one_group_out
 
 SMOOTH_S = 0.1  # moving average before anything else: raw ESP amplitude is noisy sample to sample
 BURST_S = 0.25  # short sub-windows for "sudden" motion (a fall is a burst, walking is steady)
@@ -37,7 +42,7 @@ PROFILE_GROUPS = 8
 
 FEATURE_NAMES = (
     ["motion_mean", "motion_median", "motion_p90", "motion_max", "speed",
-     "band_std", "band_range", "burst_max", "burst_ratio", "pc1_share"]
+     "band_std", "band_range", "burst_max", "burst_ratio", "pc1_share", "band_slope", "burst_slope"]
     + [f"pc1_{a:g}_{b:g}hz" for a, b in BANDS_HZ]
     + [f"profile_{k}" for k in range(PROFILE_GROUPS)]
 )
@@ -46,6 +51,13 @@ FEATURE_NAMES = (
 def _moving_avg(x: np.ndarray, k: int) -> np.ndarray:
     c = np.cumsum(np.vstack([np.zeros((1, x.shape[1])), x]), axis=0)
     return (c[k:] - c[:-k]) / k
+
+
+def _slope(y: np.ndarray, dt: float) -> float:
+    """Least-squares slope per second (Valeo features 19-20: trend over the window)."""
+    t = np.arange(len(y)) * dt
+    t -= t.mean()
+    return float((t * (y - y.mean())).sum() / ((t * t).sum() + 1e-12))
 
 
 def window_features(a: np.ndarray, rate_hz: float) -> np.ndarray:
@@ -79,7 +91,8 @@ def window_features(a: np.ndarray, rate_hz: float) -> np.ndarray:
     return np.concatenate([
         [motion.mean(), np.median(motion), np.percentile(motion, 90), motion.max(),
          np.abs(np.diff(s, axis=0)).mean(), band.std(), np.ptp(band),
-         burst.max(), burst.max() / (np.median(burst) + 1e-9), pc1_share],
+         burst.max(), burst.max() / (np.median(burst) + 1e-9), pc1_share,
+         _slope(band, 1.0 / rate_hz), _slope(burst, k / rate_hz)],
         bands, prof,
     ])
 
@@ -92,8 +105,11 @@ def features(x: np.ndarray, rate_hz: float = DEFAULT_RESAMPLE.rate_hz) -> np.nda
 
 
 class SvmModel:
-    def __init__(self, c: float = 10.0, rate_hz: float = DEFAULT_RESAMPLE.rate_hz):
+    def __init__(self, c: float = 10.0, rate_hz: float = DEFAULT_RESAMPLE.rate_hz, fall_threshold: float = 0.5):
         self.rate_hz = rate_hz
+        # fall when its probability reaches this, else the most likely other state; lower = fewer missed
+        # falls, more false alarms (tuned like the Valeo SVM threshold, see the sweep printed by main)
+        self.fall_threshold = fall_threshold
         # balanced: falls are a small share of the windows but count as much as the rest;
         # probability: the live detector averages class probabilities over the receivers
         svc = SVC(C=c, gamma="scale", class_weight="balanced")
@@ -104,7 +120,11 @@ class SvmModel:
         return self
 
     def predict(self, x: np.ndarray) -> np.ndarray:
-        return self.clf.predict(features(x, self.rate_hz))
+        return self.labels_from_proba(self.predict_proba(x))
+
+    def labels_from_proba(self, p: np.ndarray) -> np.ndarray:
+        """Rows of class probabilities -> labels, with the fall threshold (also used live on averaged rows)."""
+        return pick_labels(self.classes, p, self.fall_threshold)
 
     # what pi.detector.live needs (same as the CNN)
     @property
@@ -113,6 +133,16 @@ class SvmModel:
 
     def predict_proba(self, x: np.ndarray) -> np.ndarray:
         return self.clf.predict_proba(features(x, self.rate_hz))
+
+
+def pick_labels(classes: np.ndarray, p: np.ndarray, fall_threshold: float) -> np.ndarray:
+    classes = np.asarray(classes)
+    if "fall" not in classes:
+        return classes[p.argmax(axis=1)]
+    f = int(np.flatnonzero(classes == "fall")[0])
+    others = p.copy()
+    others[:, f] = -1
+    return np.where(p[:, f] >= fall_threshold, "fall", classes[others.argmax(axis=1)])
 
 
 def split_rounds(segments: list[tuple[float, float, str]]) -> list[list[tuple[float, float, str]]]:
@@ -151,6 +181,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="SVM on collected sessions, evaluated round by round")
     ap.add_argument("sessions", nargs="+", help="session folders")
     ap.add_argument("--c", type=float, default=10.0, help="SVM C")
+    ap.add_argument("--fall-threshold", type=float, default=0.5, help="fall probability needed to call a fall")
     ap.add_argument("--save", default="data/models/svm.pkl", help="model trained on everything ('' = don't save)")
     args = ap.parse_args()
 
@@ -162,16 +193,30 @@ def main() -> None:
     if len(names) < 2:
         sys.exit("need at least 2 rounds (each starts with 빈 방) to hold one out; use the dashboard plan 종합")
 
-    res = cross_validate(ws, lambda: SvmModel(args.c, ws.rate_hz), leave_one_group_out(groups), groups=groups)
-    for f in res.folds:
-        print(f"  test {f.name}: {f.report.n} windows, accuracy {f.report.accuracy:.0%}, "
-              f"fall recall {f.report.fall_recall:.0%}")
-    print(format_report(res.total, title="SVM, leave one round out"))
+    probs, truth = [], []
+    model = None
+    for name, train, test in leave_one_group_out(groups):
+        assert_no_leak(groups, train, test)
+        model = SvmModel(args.c, ws.rate_hz).fit(ws.x[train], ws.y[train])
+        p = model.predict_proba(ws.x[test])
+        r = report(ws.y[test], pick_labels(model.classes, p, args.fall_threshold), LABELS)
+        print(f"  test {name}: {r.n} windows, accuracy {r.accuracy:.0%}, fall recall {r.fall_recall:.0%}, "
+              f"false alarm {r.false_alarm_rate:.0%}")
+        probs.append(p)
+        truth.append(ws.y[test])
+    p, y = np.concatenate(probs), np.concatenate(truth)
+    print(format_report(report(y, pick_labels(model.classes, p, args.fall_threshold), LABELS),
+                        title=f"SVM, leave one round out, fall threshold {args.fall_threshold:g}"))
+    print("\nfall threshold sweep (same held-out windows; pick with --fall-threshold):")
+    print("  threshold  fall recall  false alarm  accuracy")
+    for thr in (0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8):
+        r = report(y, pick_labels(model.classes, p, thr), LABELS)
+        print(f"  {thr:9.1f}  {r.fall_recall:11.0%}  {r.false_alarm_rate:11.0%}  {r.accuracy:8.0%}")
 
     if args.save:
         Path(args.save).parent.mkdir(parents=True, exist_ok=True)
         with open(args.save, "wb") as fh:
-            pickle.dump(SvmModel(args.c, ws.rate_hz).fit(ws.x, ws.y), fh)
+            pickle.dump(SvmModel(args.c, ws.rate_hz, args.fall_threshold).fit(ws.x, ws.y), fh)
         print(f"saved model trained on all rounds -> {args.save}")
 
 
