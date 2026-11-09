@@ -144,7 +144,7 @@
     <a href="#signal" data-tab="signal">신호</a>
     <a href="#collect" data-tab="collect">수집</a>
   </nav>
-  <span id="conn">연결 중…</span>
+  <span id="conn"></span>
 </header>
 <main>
   <div id="alert" role="alert">
@@ -666,7 +666,7 @@ async function poll() {
   try {
     last = await (await fetch("/api/state", { cache: "no-store" })).json();
     render(last);
-    conn.textContent = `실행 ${fmtT(last.now)}`; conn.className = "";
+    conn.textContent = ""; conn.className = "";  // only shown when the server is unreachable
   } catch (e) {
     conn.textContent = "서버 연결 끊김"; conn.className = "bad";
   } finally { busy = false; }
