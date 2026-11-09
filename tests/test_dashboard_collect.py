@@ -1,0 +1,125 @@
+import json
+import urllib.error
+import urllib.request
+
+import pytest
+
+from pi.collect.session import load_session
+from pi.dashboard.collect import CollectController, CollectError
+from pi.dashboard.server import start_http
+from pi.dashboard.state import DashboardState
+from protocol.codec import CsiFlags, CsiPacket, encode
+
+
+class Clock:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+
+def pkt(rx, i, esp_t0_us=5_000_000):
+    return encode(CsiPacket(rx_id=rx, seq=i, esp_time_us=esp_t0_us + i * 10_000, rssi=-35,
+                            csi=[0, 10] * 6, flags=CsiFlags.VALID))
+
+
+FORM = {"session": "S101", "subject": "A", "layout": "L1", "band": "5g", "condition": "dark", "note": "test"}
+
+
+def test_dashboard_session_is_a_normal_collection_session(tmp_path):
+    clock, events = Clock(), []
+    c = CollectController(tmp_path / "sessions", tmp_path / "sessions.csv", clock=clock, on_event=events.append)
+    assert c.snapshot()["next_session"] == "S101"
+    c.start(dict(FORM, plan="moving:2,fall:1,still:2"))
+    for i in range(600):  # 6 s of two receivers at 100 /s, plan advanced by the ticker
+        clock.t = 1000.0 + i / 100
+        if i == 520:
+            c.set_label("empty")  # a button press overrides the plan from 5.2 s
+        c.on_packet(pkt(1, i), clock.t)
+        c.on_packet(pkt(2, i, esp_t0_us=9_000_000), clock.t)
+        if i % 10 == 0:
+            c.tick()
+    snap = c.snapshot()
+    assert snap["recording"] and snap["label"] == "empty" and snap["condition"] == "dark"
+    assert {r["rx_id"]: r["frames"] for r in snap["receivers"]} == {1: 600, 2: 600}
+    assert snap["plan"]["done"]
+    clock.t = 1006.0
+    saved = c.stop()
+    assert saved["receivers"] == [1, 2] and saved["packets"] == 1200 and saved["condition"] == "dark"
+
+    s = load_session(tmp_path / "sessions" / "S101")
+    labels = [(round(a, 1), round(b, 1), lab) for a, b, lab in s.labels]
+    assert labels == [(0.0, 2.0, "moving"), (2.0, 3.0, "fall"), (3.0, 5.0, "still"), (5.2, 6.0, "empty")]
+    assert len(s.recordings[1]) == 600
+    meta = json.loads((tmp_path / "sessions" / "S101" / "meta.json").read_text(encoding="utf-8"))
+    assert meta["condition"] == "dark" and meta["source"] == "dashboard"
+    row = (tmp_path / "sessions.csv").read_text(encoding="utf-8").splitlines()[1]
+    assert row.startswith("S101,") and row.endswith(",A,[dark] test")
+    assert any("수집 시작" in e for e in events) and any("수집 저장" in e for e in events)
+    assert not any(e.startswith("  다음") for e in events)  # countdowns stay on screen only
+    snap = c.snapshot()
+    assert not snap["recording"] and snap["recent"][0]["session"] == "S101" and snap["next_session"] == "S102"
+
+
+@pytest.mark.parametrize("form, status", [
+    (dict(FORM, session="../x"), 400),
+    (dict(FORM, session=""), 400),
+    (dict(FORM, subject=""), 400),
+    (dict(FORM, condition="sunny"), 400),
+    (dict(FORM, plan="walk:10"), 400),
+])
+def test_start_rejects_bad_input(tmp_path, form, status):
+    c = CollectController(tmp_path, None)
+    with pytest.raises(CollectError) as e:
+        c.start(form)
+    assert e.value.status == status
+    assert not any(tmp_path.iterdir())  # nothing created
+
+
+def test_start_twice_existing_session_and_idle_requests(tmp_path):
+    c = CollectController(tmp_path, None)
+    with pytest.raises(CollectError) as e:
+        c.set_label("fall")
+    assert e.value.status == 409
+    c.start(FORM)
+    with pytest.raises(CollectError) as e:
+        c.start(dict(FORM, session="S102"))
+    assert e.value.status == 409
+    with pytest.raises(CollectError) as e:
+        c.set_label("walking")
+    assert e.value.status == 400
+    c.stop()
+    with pytest.raises(CollectError) as e:
+        c.start(FORM)  # S101 folder exists now
+    assert e.value.status == 409
+    assert c.close() is None  # nothing running
+
+
+def test_http_collect_endpoints(tmp_path):
+    state = DashboardState()
+    c = CollectController(tmp_path / "sessions", tmp_path / "sessions.csv", on_event=state.add_event)
+    httpd = start_http(state, 0, host="127.0.0.1", collect=c)
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+
+    def post(path, body):
+        req = urllib.request.Request(base + path, data=json.dumps(body).encode(), method="POST",
+                                     headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    try:
+        assert post("/api/collect/start", dict(FORM, session="../x"))[0] == 400
+        assert post("/api/collect/start", FORM) == (200, {"session": "S101"})
+        assert post("/api/collect/label", {"label": "fall"}) == (200, {})
+        snap = json.loads(urllib.request.urlopen(base + "/api/state").read())
+        assert snap["collect"]["recording"] and snap["collect"]["label"] == "fall"
+        assert any("수집 시작" in e["text"] for e in snap["events"])
+        status, saved = post("/api/collect/stop", {})
+        assert status == 200 and saved["session"] == "S101"
+        assert post("/api/collect/stop", {})[0] == 409
+    finally:
+        httpd.shutdown()

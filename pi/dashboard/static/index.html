@@ -56,12 +56,34 @@
   #events li.alert { color: var(--fall); font-weight: 700; }
   .empty-note { color: var(--muted); font-size: 14px; }
   .scroll { overflow-x: auto; }
+  header a { font-size: 13px; color: var(--moving); text-decoration: none; margin-right: 12px; }
+  /* data collection */
+  .form { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+  .form input, .form select, .form textarea { font: inherit; font-size: 14px; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; }
+  .form .full { grid-column: 1 / -1; }
+  .btn { font: inherit; font-weight: 700; border: 0; border-radius: 10px; padding: 10px 16px; cursor: pointer;
+         background: var(--moving); color: #fff; }
+  .btn.stop { background: var(--muted); }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .warn { color: var(--fall); font-size: 13px; }
+  #colLabel { font-size: 40px; font-weight: 800; margin: 2px 0; }
+  #colPrompt { font-size: 18px; min-height: 26px; }
+  #colStep, #colRx { color: var(--muted); font-size: 13px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .labels { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 12px; }
+  .labels button { font: inherit; font-size: 18px; font-weight: 800; color: #fff; border: 0; border-radius: 12px;
+                   padding: 18px 8px; cursor: pointer; opacity: .55; }
+  .labels button.on { opacity: 1; outline: 3px solid var(--text); }
+  .labels small { display: block; font-size: 11px; font-weight: 500; opacity: .85; }
+  #colRecent { font-size: 13px; margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
+  body.collect-only main > *:not(#collectCard) { display: none; }
 </style>
 </head>
 <body>
 <header>
   <h1>CSI Guard</h1>
-  <span id="conn">연결 중…</span>
+  <span><a id="modeLink" href="#collect">수집 화면만</a><span id="conn">연결 중…</span></span>
 </header>
 <main>
   <div id="alert" class="wide" role="alert">
@@ -99,6 +121,44 @@
   <section class="card">
     <h2>기록</h2>
     <ul id="events"><li class="empty-note">기록 없음</li></ul>
+  </section>
+
+  <section class="card wide" id="collectCard">
+    <h2>데이터 수집</h2>
+    <div id="colSetup">
+      <div class="form">
+        <label>세션 ID<input id="fSession" placeholder="S101"></label>
+        <label>수행자<input id="fSubject" placeholder="A"></label>
+        <label>배치<input id="fLayout" placeholder="L1"></label>
+        <label>밴드<select id="fBand"><option value="5g">5GHz</option><option value="2.4g">2.4GHz</option></select></label>
+        <label>조건<select id="fCond">
+          <option value="base">기본 (밝음 · 가림 없음)</option><option value="dark">어두움 (불 끔)</option>
+          <option value="obstacle">장애물 (가림)</option><option value="wall">벽 너머</option></select></label>
+        <label>계획<select id="fPlanSel">
+          <option value="std">표준 5분 (PROTOCOL.md)</option><option value="fall">낙상 5회 (약 2분)</option>
+          <option value="test">짧은 시험 30초</option><option value="">계획 없음 (버튼으로만)</option>
+          <option value="custom">직접 입력</option></select></label>
+        <label class="full">계획 내용 (라벨:초, 쉼표로)<textarea id="fPlan" rows="2"></textarea></label>
+        <label class="full">메모<input id="fNote" placeholder="예: 매트 위치 변경"></label>
+      </div>
+      <div class="row">
+        <button class="btn" id="colStart">수집 시작</button>
+        <label style="font-size:13px"><input type="checkbox" id="fBeep" checked> 소리 안내</label>
+        <span id="colWarn" class="warn"></span>
+      </div>
+    </div>
+    <div id="colRun" hidden>
+      <div><span id="colSession"></span> · <span id="colElapsed"></span></div>
+      <p id="colLabel">-</p>
+      <div id="colPrompt"></div>
+      <div id="colStep"></div>
+      <div id="colRx"></div>
+      <div class="labels" id="colButtons"></div>
+      <div class="row"><button class="btn stop" id="colStop">종료 · 저장</button>
+        <span class="empty-note">키: 1 빈 방 · 2 움직임 · 3 정지 · 4 낙상 · 0/스페이스 라벨 없음</span></div>
+    </div>
+    <div id="colError" class="warn"></div>
+    <ul id="colRecent"></ul>
   </section>
 </main>
 <script>
@@ -178,6 +238,106 @@ function renderAlert(d) {
   if (d.alert) document.getElementById("alertMeta").textContent = `${fmtT(d.alert.t)}에 감지 · 확인을 누르면 사라집니다`;
 }
 
+// ---------- data collection ----------
+const $ = id => document.getElementById(id);
+const PLANS = {  // data/PROTOCOL.md
+  std: "empty:60,none:10,moving:60,still:60,moving:5,fall:3,still:7,moving:5,fall:3,still:7,moving:5,fall:3,still:7",
+  fall: Array(5).fill("none:10,moving:5,fall:3,still:7").join(","),
+  test: "empty:10,moving:10,still:10",
+  "": "",
+};
+const COND = { base: "기본", dark: "어두움", obstacle: "장애물", wall: "벽 너머" };
+let collecting = false, lastStep = null, lastCount = null, audio = null, suggested = false;
+
+function setPlan() {
+  const v = $("fPlanSel").value;
+  if (v !== "custom") $("fPlan").value = PLANS[v];
+  $("fPlan").readOnly = v !== "custom";
+}
+$("fPlanSel").onchange = setPlan; setPlan();
+
+function beep(freq = 880, ms = 120) {
+  if (!audio || !$("fBeep").checked) return;
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.frequency.value = freq; g.gain.value = 0.15; o.connect(g); g.connect(audio.destination);
+  o.start(); o.stop(audio.currentTime + ms / 1000);
+}
+
+async function post(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" },
+                               body: JSON.stringify(body || {}) });
+  const d = await r.json().catch(() => ({}));
+  $("colError").textContent = r.ok ? "" : (d.error || `오류 ${r.status}`);
+  if (r.ok) poll();
+  return r.ok ? d : null;
+}
+
+$("colStart").onclick = () => {
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();  // needs a user gesture
+  post("/api/collect/start", { session: $("fSession").value.trim(), subject: $("fSubject").value.trim(),
+    layout: $("fLayout").value.trim(), band: $("fBand").value, condition: $("fCond").value,
+    note: $("fNote").value.trim(), plan: $("fPlan").value.trim() });
+};
+$("colStop").onclick = () => post("/api/collect/stop");
+const setLabel = label => post("/api/collect/label", { label });
+
+$("colButtons").innerHTML = ORDER.map((s, i) =>
+  `<button data-l="${s}" style="background:${color(s)}">${NAMES[s]}<small>${i + 1}</small></button>`).join("") +
+  `<button data-l="" style="background:${color(null)}">라벨 없음<small>0</small></button>`;
+$("colButtons").onclick = e => { const b = e.target.closest("button"); if (b) setLabel(b.dataset.l || null); };
+
+document.addEventListener("keydown", e => {
+  if (!collecting || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  const map = { "1": "empty", "2": "moving", "3": "still", "4": "fall", "0": null, " ": null };
+  if (e.key in map) { e.preventDefault(); setLabel(map[e.key]); }
+});
+
+function renderCollect(d) {
+  const c = d.collect;
+  if (!c) { $("collectCard").hidden = true; return; }
+  collecting = c.recording;
+  $("colSetup").hidden = c.recording; $("colRun").hidden = !c.recording;
+  $("colRecent").innerHTML = (c.recent || []).map(s =>
+    `<li>${esc(s.session)} · ${esc(COND[s.condition] || s.condition || "")} · ${s.duration_s}초 · 패킷 ${s.packets} · ` +
+    `수신기 ${esc(s.receivers.join(","))} · ${esc(s.labels.map(name).join("/"))} → ${esc(s.path)} (Drive에 올리기)</li>`).join("");
+  if (!c.recording) {
+    // suggest the next free ID once, and again whenever the typed ID has just been used (saved from any device)
+    const used = (c.recent || []).some(s => s.session === $("fSession").value.trim());
+    if ((!suggested || used) && c.next_session) { $("fSession").value = c.next_session; suggested = true; }
+    const n = d.receivers.filter(r => r.connected).length;
+    $("colWarn").textContent = n < 3 ? `연결된 수신기 ${n}대 — 3대가 모두 연결됐는지 확인하세요` : "";
+    lastStep = lastCount = null;
+    return;
+  }
+  $("colSession").textContent = `${c.session} · ${c.subject} · ${COND[c.condition] || c.condition}`;
+  $("colElapsed").textContent = fmtT(c.elapsed_s);
+  const lab = $("colLabel"); lab.textContent = c.label ? name(c.label) : "라벨 없음";
+  lab.style.color = c.label ? color(c.label) : "var(--muted)";
+  $("colPrompt").textContent = c.prompt || "";
+  for (const b of $("colButtons").children) b.classList.toggle("on", (b.dataset.l || null) === (c.label ?? null));
+  const p = c.plan, stepName = s => s === "end" ? "끝" : s ? name(s) : "대기";
+  $("colStep").textContent = p ? (p.done ? "계획 끝 — 종료 · 저장을 누르세요"
+    : `단계 ${p.step}/${p.steps} · ${stepName(p.label)} · ${Math.ceil(p.left_s)}초 남음 · 다음 ${stepName(p.next)}`) : "계획 없음 — 버튼으로 라벨";
+  $("colRx").textContent = c.receivers.length ? c.receivers.map(r =>
+    `rx${r.rx_id} ${r.connected ? "" : "끊김 "}${r.frames}프레임 손실 ${r.lost}`).join(" · ") + ` · 패킷 ${c.packets}`
+    : "아직 받은 패킷 없음";
+  if (p && !p.done) {  // sound cues: countdown 3-2-1, higher tone when a step starts
+    const left = Math.ceil(p.left_s);
+    if (lastStep !== null && p.step !== lastStep) beep(1320, 250);
+    else if (left <= 3 && left !== lastCount) beep(880, 90);
+    lastStep = p.step; lastCount = left;
+  }
+}
+
+// collection-only view for a phone (#collect)
+function applyMode() {
+  const only = location.hash === "#collect";
+  document.body.classList.toggle("collect-only", only);
+  $("modeLink").textContent = only ? "전체 화면" : "수집 화면만";
+  $("modeLink").href = only ? "#" : "#collect";
+}
+window.addEventListener("hashchange", applyMode); applyMode();
+
 let busy = false;
 async function poll() {
   if (busy) return; busy = true;
@@ -186,12 +346,13 @@ async function poll() {
     const r = await fetch("/api/state", { cache: "no-store" });
     const d = await r.json();
     renderAlert(d); renderState(d); renderBars(d); renderTimeline(d); renderReceivers(d); renderEvents(d);
+    renderCollect(d);
     conn.textContent = `실행 ${fmtT(d.now)}`; conn.className = "";
   } catch (e) {
     conn.textContent = "서버 연결 끊김"; conn.className = "bad";
   } finally { busy = false; }
 }
-poll(); setInterval(poll, 1000);
+(function loop() { poll(); setTimeout(loop, collecting ? 300 : 1000); })();  // faster while recording for the countdown
 window.addEventListener("resize", poll);
 </script>
 </body>

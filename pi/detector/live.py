@@ -148,9 +148,11 @@ def format_decision(d: Decision, t0: float) -> str:
 def run(model, cfg: DetectorConfig = DEFAULT_DETECTOR, ingest_cfg: IngestConfig = DEFAULT_INGEST,
         on_decision: Callable[[Decision], None] | None = None, log_path: str | None = None,
         duration_s: float | None = None, on_status: Callable[[int, bool], None] | None = None,
-        on_start: Callable[[IngestCore], None] | None = None) -> None:
+        on_start: Callable[[IngestCore], None] | None = None,
+        on_packet: Callable[[bytes, float], None] | None = None) -> None:
     """Blocks until duration_s (or Ctrl+C). on_start receives the IngestCore so a
-    viewer (the dashboard) can read receiver statistics."""
+    viewer (the dashboard) can read receiver statistics; on_packet gets every raw
+    datagram with its host time (the dashboard records sessions from it)."""
     def status(rx_id: int, connected: bool) -> None:
         print(f"[rx{rx_id}] {'connected' if connected else 'DISCONNECTED'}", flush=True)
         if on_status:
@@ -179,7 +181,10 @@ def run(model, cfg: DetectorConfig = DEFAULT_DETECTOR, ingest_cfg: IngestConfig 
         while duration_s is None or time.monotonic() - t0 < duration_s:
             try:
                 data, _ = sock.recvfrom(2048)
-                core.handle(data, time.monotonic())
+                t_rx = time.monotonic()
+                core.handle(data, t_rx)
+                if on_packet:
+                    on_packet(data, t_rx)
             except socket.timeout:
                 pass
             now = time.monotonic()
