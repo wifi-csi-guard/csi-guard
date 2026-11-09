@@ -649,7 +649,7 @@ const rep = (steps, n) => Array(n).fill(steps).flat();
 definePlan("all", rep([...BASE_ROUND, ...rep(FALL_CYCLE, 2)], 3));
 definePlan("std", [...BASE_ROUND, ...rep(FALL_CYCLE, 3)]);
 definePlan("daily", BASE_ROUND);  // no falls: false alarms per condition
-function guide(items, i, inStep) {
+function stepGuide(items, i, inStep) {
   const t = STEP_TEXT[planText(items)]?.[i];
   return t ? { now: t[1], detail: t[2] } : guideFor(items, i, inStep);
 }
@@ -766,13 +766,13 @@ function renderGuide(p) {
     if (!p) $("gSteps").innerHTML = "";
     return;
   }
-  const i = p.step - 1, g = guide(p.items, i, p.in_step_s), left = Math.ceil(p.left_s);
+  const i = p.step - 1, g = stepGuide(p.items, i, p.in_step_s), left = Math.ceil(p.left_s);
   guide.style.setProperty("--gc", p.label ? color(p.label) : "var(--muted)");
   guide.classList.toggle("urgent", !!g.urgent);
   $("gTag").textContent = `지금 할 일 · ${p.step}/${p.steps}단계`;
   $("gNow").textContent = g.now; $("gDetail").textContent = g.detail; $("gCount").textContent = `${left}초`;
 
-  const nxt = p.items[i + 1] ? guide(p.items, i + 1, 0) : null;
+  const nxt = p.items[i + 1] ? stepGuide(p.items, i + 1, 0) : null;
   $("gNext").textContent = nxt ? (left <= 3 ? `${left}초 뒤 → ${nxt.now}` : `다음: ${nxt.now}`) : "다음: 계획 끝";
   $("gNext").classList.toggle("soon", left <= 3 && !!nxt);
   const done = p.items.slice(0, i).reduce((a, s) => a + s.seconds, 0) + p.in_step_s;
