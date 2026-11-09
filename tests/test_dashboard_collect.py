@@ -34,6 +34,10 @@ def test_dashboard_session_is_a_normal_collection_session(tmp_path):
     c.start(dict(FORM, plan="moving:2,fall:1,still:2"))
     for i in range(600):  # 6 s of two receivers at 100 /s, plan advanced by the ticker
         clock.t = 1000.0 + i / 100
+        if i == 250:  # 2.5 s: second step (fall), 0.5 s into it; the page builds its instructions from items
+            p = c.snapshot()["plan"]
+            assert (p["step"], p["label"], p["in_step_s"], p["left_s"], p["next"], p["total_s"]) == (2, "fall", 0.5, 0.5, "still", 5.0)
+            assert [s["label"] for s in p["items"]] == ["moving", "fall", "still"]
         if i == 520:
             c.set_label("empty")  # a button press overrides the plan from 5.2 s
         c.on_packet(pkt(1, i), clock.t)

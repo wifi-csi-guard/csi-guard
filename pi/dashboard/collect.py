@@ -166,14 +166,18 @@ class CollectController:
         """Which timed step is running, from the plan and elapsed time (Recorder advances the same way)."""
         if not plan:
             return None
+        items = [{"label": s.label, "seconds": s.seconds} for s in plan]  # the page turns these into instructions
+        total = sum(s.seconds for s in plan)
         end = 0.0
         for i, step in enumerate(plan):
             end += step.seconds
             if t < end:
                 nxt = plan[i + 1].label if i + 1 < len(plan) else "end"
                 return {"step": i + 1, "steps": len(plan), "label": step.label, "left_s": round(end - t, 1),
-                        "next": nxt}
-        return {"step": len(plan), "steps": len(plan), "label": None, "left_s": 0.0, "next": "end", "done": True}
+                        "in_step_s": round(t - (end - step.seconds), 1), "next": nxt, "items": items,
+                        "total_s": total}
+        return {"step": len(plan), "steps": len(plan), "label": None, "left_s": 0.0, "in_step_s": 0.0,
+                "next": "end", "done": True, "items": items, "total_s": total}
 
     def _say(self, text: str) -> None:  # called by Recorder with the lock held
         if _STATUS_LINE.match(text):

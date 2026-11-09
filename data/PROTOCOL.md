@@ -37,11 +37,12 @@
 
 ```
 python -m pi.collect.record --session S001 --subject A --layout L1 --band 5g \
-  --plan "empty:60,none:10,moving:60,still:60,moving:5,fall:3,still:7,moving:5,fall:3,still:7,moving:5,fall:3,still:7"
+  --plan "none:15,empty:60,none:10,moving:60,still:60,moving:5,fall:3,still:7,moving:5,fall:3,still:7,moving:5,fall:3,still:7"
 ```
 
 | 단계 | 내용 |
 |---|---|
+| `none:15` | 시작 후 둘 다 방 밖으로 나가는 시간 (학습에서 빠짐) |
 | `empty:60` | 둘 다 방 밖 (진행자도 수신 범위 밖) |
 | `none:10` | 수행자가 들어와 자리 잡기 |
 | `moving:60` | 걷기 · 물건 집기 · 앉았다 일어서기 |

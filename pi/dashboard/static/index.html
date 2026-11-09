@@ -96,9 +96,26 @@
   .btn.stop { background: var(--muted); }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
   .warn { color: var(--fall); font-size: 13px; }
-  #colLabel { font-size: 44px; font-weight: 800; margin: 2px 0; }
-  #colPrompt { font-size: 20px; min-height: 28px; }
-  #colStep, #colRx { color: var(--muted); font-size: 13px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .runhead { display: flex; justify-content: space-between; color: var(--muted); font-size: 14px; }
+  #guide { margin-top: 10px; border-radius: 14px; padding: 18px; background: var(--bg); border-left: 8px solid var(--gc, var(--muted));
+           display: grid; grid-template-columns: 1fr auto; grid-template-areas: "tag count" "now count" "detail count"; gap: 2px 16px; }
+  #guide.urgent { animation: pulse 0.8s ease-in-out infinite; }
+  .gtag { grid-area: tag; font-size: 13px; font-weight: 700; color: var(--gc, var(--muted)); }
+  #gNow { grid-area: now; font-size: 34px; font-weight: 800; line-height: 1.2; color: var(--gc, var(--text)); }
+  #gDetail { grid-area: detail; font-size: 16px; color: var(--muted); margin-top: 4px; }
+  #gCount { grid-area: count; align-self: center; font-size: 56px; font-weight: 800; font-variant-numeric: tabular-nums;
+            color: var(--gc, var(--text)); min-width: 2ch; text-align: right; }
+  @media (max-width: 560px) { #gNow { font-size: 26px; } #gCount { font-size: 42px; } }
+  #gNext { margin-top: 10px; font-size: 16px; min-height: 22px; }
+  #gNext.soon { font-weight: 800; color: var(--fall); }
+  .progress { height: 6px; background: var(--line); border-radius: 3px; margin-top: 10px; overflow: hidden; }
+  #gBar { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  #gSteps { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
+  #gSteps span { font-size: 11px; padding: 2px 6px; border-radius: 6px; background: var(--line); color: var(--muted); }
+  #gSteps span.done { opacity: .45; }
+  #gSteps span.now { color: #fff; font-weight: 700; }
+  .labelnote { margin-top: 14px; font-size: 13px; color: var(--muted); }
+  #colRx { color: var(--muted); font-size: 13px; margin-top: 8px; font-variant-numeric: tabular-nums; }
   .labels { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 12px; }
   .labels button { font: inherit; font-size: 18px; font-weight: 800; color: #fff; border: 0; border-radius: 12px;
                    padding: 18px 8px; cursor: pointer; opacity: .55; }
@@ -191,15 +208,23 @@
         <div class="row">
           <button class="btn" id="colStart">수집 시작</button>
           <label style="font-size:13px"><input type="checkbox" id="fBeep" checked> 소리 안내</label>
+          <label style="font-size:13px"><input type="checkbox" id="fVoice" checked> 음성 안내 (할 일을 읽어 줌)</label>
         </div>
       </div>
       <div id="colRun" hidden>
-        <div><span id="colSession"></span> · <span id="colElapsed"></span></div>
-        <p id="colLabel">-</p>
-        <div id="colPrompt"></div>
-        <div id="colStep"></div>
-        <div id="colRx"></div>
+        <div class="runhead"><span id="colSession"></span><span id="colElapsed"></span></div>
+        <div id="guide">
+          <div class="gtag" id="gTag">지금 할 일</div>
+          <div id="gNow">-</div>
+          <div id="gDetail"></div>
+          <div id="gCount"></div>
+        </div>
+        <div id="gNext"></div>
+        <div class="progress"><div id="gBar"></div></div>
+        <div id="gSteps"></div>
+        <div class="labelnote">기록 중인 라벨: <b id="colLabel">-</b> · 실제 동작과 다르면 아래 버튼으로 고치세요</div>
         <div class="labels" id="colButtons"></div>
+        <div id="colRx"></div>
         <div class="row"><button class="btn stop" id="colStop">종료 · 저장</button>
           <span class="empty-note">키: 1 빈 방 · 2 움직임 · 3 정지 · 4 낙상 · 0/스페이스 라벨 없음</span></div>
       </div>
@@ -402,12 +427,54 @@ async function pollCsi() {
 setInterval(pollCsi, 500);
 
 // ---------- collect tab ----------
-const PLANS = {  // data/PROTOCOL.md
-  std: "empty:60,none:10,moving:60,still:60,moving:5,fall:3,still:7,moving:5,fall:3,still:7,moving:5,fall:3,still:7",
+const PLANS = {  // data/PROTOCOL.md; each starts with time to leave the room / get ready (none = not used for training)
+  std: "none:15,empty:60,none:10,moving:60,still:60,moving:5,fall:3,still:7,moving:5,fall:3,still:7,moving:5,fall:3,still:7",
   fall: Array(5).fill("none:10,moving:5,fall:3,still:7").join(","),
-  test: "empty:10,moving:10,still:10",
+  test: "none:5,empty:10,moving:10,still:10",
   "": "",
 };
+
+// What to do for one plan step, in words a subject can follow. Context matters: a short walk before a fall
+// means "walk to the mat", the still after a fall means "stay lying", a long still is sit -> stand -> lie.
+function guideFor(items, i, inStep) {
+  const it = items[i], prev = items[i - 1]?.label, next = items[i + 1]?.label;
+  switch (it.label) {
+    case "empty":
+      return { now: "방을 비워 두세요", detail: "수행자 · 진행자 모두 방 밖에서 기다립니다" };
+    case null:
+      if (next === "empty") return { now: "모두 방 밖으로 나가세요", detail: "문 밖에서 다음 안내를 기다립니다 (기록 안 함)" };
+      if (prev === "empty") return { now: "방에 들어와 자리를 잡으세요", detail: "다음은 움직이기입니다 (기록 안 함)" };
+      if (next === "moving" && items[i + 2]?.label === "fall")
+        return { now: "일어나서 출발 위치로 가세요", detail: "매트에서 몇 걸음 떨어진 곳 (기록 안 함)" };
+      return { now: "잠시 대기", detail: "기록 안 함 · 다음 안내를 기다리세요" };
+    case "moving":
+      if (next === "fall" && prev === "still")  // was lying on the mat (end of the still block or after a fall)
+        return { now: "일어나서 매트 쪽으로 다시 걸어가세요", detail: "몇 걸음 물러났다가 매트로 · 곧 넘어집니다" };
+      if (next === "fall") return { now: "매트 쪽으로 걸어가세요", detail: "곧 넘어집니다 · 매트 앞에서 멈추지 마세요" };
+      if (it.seconds >= 20) return { now: "방 안을 자유롭게 움직이세요", detail: "걷기 · 물건 집기 · 의자에 앉았다 일어서기를 섞어서" };
+      return { now: "움직이세요", detail: "걷거나 팔을 움직이세요" };
+    case "still":
+      if (prev === "fall") return { now: "넘어진 채로 가만히 누워 있으세요", detail: "일어나지 마세요 · 숨쉬기는 괜찮습니다" };
+      if (it.seconds >= 30) {  // PROTOCOL: sit 1/3 -> stand 1/3 -> lie on the mat 1/3
+        const part = Math.min(2, Math.floor(inStep / (it.seconds / 3)));
+        const sub = [["의자에 앉아 가만히 있으세요", "1/3 · 앉기"], ["일어서서 가만히 서 있으세요", "2/3 · 서기"],
+                     ["매트에 누워 가만히 있으세요", "3/3 · 눕기"]][part];
+        return { now: sub[0], detail: `${sub[1]} · 자세를 바꾸는 순간에는 '라벨 없음'(0)`, key: part };
+      }
+      return { now: "가만히 있으세요", detail: "움직이지 마세요 · 숨쉬기는 괜찮습니다" };
+    case "fall":
+      return { now: "지금 매트 위로 넘어지세요!", detail: "무너지듯 · 손으로 짚고 · 머리 조심", urgent: true };
+  }
+  return { now: name(it.label), detail: "" };
+}
+
+let spokenKey = null;
+function speak(text) {
+  if (!$("fVoice").checked || !window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text); u.lang = "ko-KR"; u.rate = 1.05;
+  speechSynthesis.speak(u);
+}
 const COND = { base: "기본", dark: "어두움", obstacle: "장애물", wall: "벽 너머" };
 let collecting = false, lastStep = null, lastCount = null, audio = null, suggested = false;
 
@@ -473,27 +540,52 @@ function renderCollect(d) {
       `<li class="${on.length && on.every(r => r.rate >= 80) ? "ok" : "bad"}">수신 속도 ${on.map(r => `rx${r.rx_id} ${Math.round(r.rate)}/s`).join(" · ") || "-"}</li>` +
       `<li class="${lossy.length ? "bad" : "ok"}">손실 ${lossy.length ? lossy.map(r => `rx${r.rx_id} ${r.lost}`).join(" · ") : "없음"}</li>` +
       `<li>매트 · 배치 사진 · 조건 확인 (PROTOCOL.md)</li>`;
-    lastStep = lastCount = null;
+    lastStep = lastCount = spokenKey = null;
     return;
   }
   $("colSession").textContent = `${c.session} · ${c.subject} · ${COND[c.condition] || c.condition}`;
-  $("colElapsed").textContent = fmtT(c.elapsed_s);
+  $("colElapsed").textContent = `경과 ${fmtT(c.elapsed_s)}`;
   const lab = $("colLabel"); lab.textContent = c.label ? name(c.label) : "라벨 없음";
   lab.style.color = c.label ? color(c.label) : "var(--muted)";
-  $("colPrompt").textContent = c.prompt || "";
   for (const b of $("colButtons").children) b.classList.toggle("on", (b.dataset.l || null) === (c.label ?? null));
-  const p = c.plan, stepName = s => s === "end" ? "끝" : s ? name(s) : "대기";
-  $("colStep").textContent = p ? (p.done ? "계획 끝 — 종료 · 저장을 누르세요"
-    : `단계 ${p.step}/${p.steps} · ${stepName(p.label)} · ${Math.ceil(p.left_s)}초 남음 · 다음 ${stepName(p.next)}`) : "계획 없음 — 버튼으로 라벨";
   $("colRx").textContent = c.receivers.length ? c.receivers.map(r =>
     `rx${r.rx_id} ${r.connected ? "" : "끊김 "}${r.frames}프레임 손실 ${r.lost}`).join(" · ") + ` · 패킷 ${c.packets}`
     : "아직 받은 패킷 없음";
-  if (p && !p.done) {  // sound cues: countdown 3-2-1, higher tone when a step starts
-    const left = Math.ceil(p.left_s);
-    if (lastStep !== null && p.step !== lastStep) beep(1320, 250);
-    else if (left <= 3 && left !== lastCount) beep(880, 90);
-    lastStep = p.step; lastCount = left;
+  renderGuide(c.plan);
+}
+
+function renderGuide(p) {
+  const guide = $("guide");
+  if (!p || p.done) {
+    const msg = p ? ["계획 끝", "종료 · 저장을 눌러 주세요", "계획 끝"] : ["계획 없음", "동작을 하면서 아래 버튼으로 라벨을 누르세요", "계획 없음"];
+    guide.style.setProperty("--gc", "var(--muted)"); guide.classList.remove("urgent");
+    $("gTag").textContent = msg[0]; $("gNow").textContent = msg[1]; $("gDetail").textContent = ""; $("gCount").textContent = "";
+    $("gNext").textContent = ""; $("gBar").style.width = p ? "100%" : "0";
+    if (p && spokenKey !== "done") { speak("계획 끝. 종료 저장을 눌러 주세요"); spokenKey = "done"; }
+    if (!p) $("gSteps").innerHTML = "";
+    return;
   }
+  const i = p.step - 1, g = guideFor(p.items, i, p.in_step_s), left = Math.ceil(p.left_s);
+  guide.style.setProperty("--gc", p.label ? color(p.label) : "var(--muted)");
+  guide.classList.toggle("urgent", !!g.urgent);
+  $("gTag").textContent = `지금 할 일 · ${p.step}/${p.steps}단계`;
+  $("gNow").textContent = g.now; $("gDetail").textContent = g.detail; $("gCount").textContent = `${left}초`;
+
+  const nxt = p.items[i + 1] ? guideFor(p.items, i + 1, 0) : null;
+  $("gNext").textContent = nxt ? (left <= 3 ? `${left}초 뒤 → ${nxt.now}` : `다음: ${nxt.now}`) : "다음: 계획 끝";
+  $("gNext").classList.toggle("soon", left <= 3 && !!nxt);
+  const done = p.items.slice(0, i).reduce((a, s) => a + s.seconds, 0) + p.in_step_s;
+  $("gBar").style.width = `${Math.min(100, done / p.total_s * 100)}%`;
+  $("gSteps").innerHTML = p.items.map((s, k) =>
+    `<span class="${k < i ? "done" : k === i ? "now" : ""}" style="${k === i ? `background:${s.label ? color(s.label) : "var(--muted)"}` : ""}">` +
+    `${s.label ? name(s.label) : "대기"} ${s.seconds}초</span>`).join("");
+
+  // sound: higher tone when a step starts, short beeps for 3-2-1; voice reads each new instruction
+  if (lastStep !== null && p.step !== lastStep) beep(1320, 250);
+  else if (left <= 3 && left !== lastCount && nxt) beep(880, 90);
+  lastStep = p.step; lastCount = left;
+  const key = `${p.step}:${g.key ?? ""}`;
+  if (key !== spokenKey) { speak(g.now); spokenKey = key; }
 }
 
 // ---------- polling ----------
