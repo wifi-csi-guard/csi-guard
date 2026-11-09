@@ -114,6 +114,19 @@ static void choose_format(uint8_t fmt, uint16_t len)
     s_lock_fmt = best;  // last: the callback reads it
 }
 
+// HE-SU SIG-A bits that change the CSI without anything moving: a beamformed frame carries the
+// router's steering, which it updates on its own (S105: 40-65 % of empty-room frames had a different
+// shape). Recorded per packet so the Pi can tell them apart.
+static uint8_t he_flags(uint8_t fmt, const wifi_pkt_rx_ctrl_t *rx)
+{
+    if (fmt != RX_BB_FORMAT_HE_SU) {
+        return 0;
+    }
+    return ((rx->he_siga2 >> 10) & 1 ? CSI_FLAG_BEAMFORMED : 0) |
+           ((rx->he_siga2 >> 9) & 1 ? CSI_FLAG_STBC : 0) |
+           ((rx->he_siga1 >> 1) & 1 ? CSI_FLAG_BEAM_CHANGE : 0);
+}
+
 // Runs in the Wi-Fi task: filter and copy only, never block or send here.
 static void csi_cb(void *ctx, wifi_csi_info_t *info)
 {
@@ -155,7 +168,7 @@ static void csi_cb(void *ctx, wifi_csi_info_t *info)
         .bandwidth_mhz = rx->second ? 40 : 20,
         .ltf_type = ltf_of(fmt),
         .flags = (rx->rx_channel_estimate_info_vld ? CSI_FLAG_VALID : 0) |
-                 (info->first_word_invalid ? CSI_FLAG_FIRST_WORD_INVALID : 0),
+                 (info->first_word_invalid ? CSI_FLAG_FIRST_WORD_INVALID : 0) | he_flags(fmt, rx),
         .len = info->len,
     };
     memcpy(item.csi, info->buf, info->len);
