@@ -104,8 +104,6 @@
   .chip { padding: 8px 12px; border-radius: 10px; font-size: 15px; font-weight: 700; }
   .chip.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
   .chip.bad { background: color-mix(in srgb, var(--down) 15%, transparent); color: var(--down); }
-  .safety { margin-top: 10px; padding: 10px 12px; border-radius: 10px; font-size: 14px; font-weight: 600;
-            background: color-mix(in srgb, #e0a100 18%, transparent); color: var(--text); }
   .form2 { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   @media (min-width: 760px) { .form2 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   .form2 label, .note { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 700; }
@@ -229,7 +227,6 @@
         <div class="sect">
           <div class="sect-title"><span class="num">1</span>장비 확인</div>
           <div class="chips" id="colCheck"></div>
-          <div class="safety">매트 위에서만 넘어지기 · 한 세션에 낙상 5번 이내 · 아프면 바로 중단</div>
         </div>
         <div class="sect">
           <div class="sect-title"><span class="num">2</span>누가 · 어디서</div>
