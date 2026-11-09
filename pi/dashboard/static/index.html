@@ -19,8 +19,8 @@
   header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; flex-wrap: wrap;
            max-width: 1080px; margin: 0 auto; }
   header h1 { font-size: 18px; margin: 0 8px 0 0; }
-  nav { display: flex; gap: 4px; background: var(--line); border-radius: 10px; padding: 3px; }
-  nav a { padding: 6px 14px; border-radius: 8px; font-size: 14px; font-weight: 600; color: var(--muted);
+  nav { display: flex; gap: 4px; background: var(--line); border-radius: 3px; padding: 3px; }
+  nav a { padding: 6px 14px; border-radius: 3px; font-size: 14px; font-weight: 600; color: var(--muted);
           text-decoration: none; }
   nav a.on { background: var(--card); color: var(--text); }
   #conn { margin-left: auto; font-size: 13px; color: var(--muted); }
@@ -29,7 +29,7 @@
   .tab { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
   .tab[hidden] { display: none; }
   @media (min-width: 760px) { .two { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } .wide { grid-column: 1 / -1; } }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: 16px; min-width: 0; }
   .card h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 10px; }
   .empty-note { color: var(--muted); font-size: 14px; }
   .axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; }
@@ -37,12 +37,12 @@
   .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
 
   /* alert */
-  #alert { display: none; background: var(--fall); color: #fff; border-radius: 12px; padding: 14px 16px;
+  #alert { display: none; background: var(--fall); color: #fff; border-radius: 3px; padding: 14px 16px;
            align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
   #alert.on { display: flex; animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .75; } }
   #alert strong { font-size: 20px; }
-  #alert button { background: #fff; color: var(--fall); border: 0; border-radius: 8px; padding: 10px 16px;
+  #alert button { background: #fff; color: var(--fall); border: 0; border-radius: 3px; padding: 10px 16px;
                   font-weight: 700; font-size: 15px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
 
   /* status tab */
@@ -55,24 +55,24 @@
   #rxDots { margin-top: 14px; display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
   #rxDots span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%;
                          margin-right: 5px; background: var(--c); vertical-align: 0; }
-  #live { width: 100%; height: 180px; display: block; border-radius: 8px; background: var(--bg); }
+  #live { width: 100%; height: 180px; display: block; border-radius: 3px; background: var(--bg); }
 
   /* signal tab */
   #rxCards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
   .rxcard h3 { margin: 0 0 4px; font-size: 15px; }
   .rxcard .meta { font-size: 12px; color: var(--muted); margin-bottom: 8px; font-variant-numeric: tabular-nums; }
-  .rxcard canvas { width: 100%; display: block; border-radius: 6px; background: var(--line); image-rendering: pixelated; }
+  .rxcard canvas { width: 100%; display: block; border-radius: 3px; background: var(--line); image-rendering: pixelated; }
   .rxcard canvas.heat { height: 140px; }
   .rxcard canvas.motion { height: 50px; margin-top: 6px; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   th, td { text-align: left; padding: 7px 4px; border-bottom: 1px solid var(--line); }
   th { color: var(--muted); font-weight: 600; font-size: 12px; }
   td.num { font-variant-numeric: tabular-nums; }
-  .pill { font-size: 12px; padding: 2px 8px; border-radius: 10px; color: #fff; }
+  .pill { font-size: 12px; padding: 2px 8px; border-radius: 3px; color: #fff; }
   .scroll { overflow-x: auto; }
   .bar { display: grid; grid-template-columns: 56px 1fr 44px; align-items: center; gap: 8px; margin: 6px 0; font-size: 14px; }
-  .bar .track { height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; }
-  .bar .fill { height: 100%; border-radius: 5px; transition: width .4s; }
+  .bar .track { height: 10px; background: var(--line); border-radius: 3px; overflow: hidden; }
+  .bar .fill { height: 100%; border-radius: 3px; transition: width .4s; }
   .bar .pct { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
   #events { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow-y: auto; font-size: 14px; }
   #events li { padding: 6px 0; border-bottom: 1px solid var(--line); display: flex; gap: 10px; }
@@ -88,9 +88,9 @@
   .form { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
   .form input, .form select, .form textarea { font: inherit; font-size: 14px; color: var(--text); background: var(--bg);
-    border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; }
+    border: 1px solid var(--line); border-radius: 3px; padding: 7px 8px; }
   .form .full { grid-column: 1 / -1; }
-  .btn { font: inherit; font-weight: 700; border: 0; border-radius: 10px; padding: 10px 16px; cursor: pointer;
+  .btn { font: inherit; font-weight: 700; border: 0; border-radius: 3px; padding: 10px 16px; cursor: pointer;
          background: var(--accent); color: #fff; }
   .btn.stop { background: var(--muted); }
   .btn.small { padding: 6px 12px; font-size: 13px; margin-top: 6px; }
@@ -98,28 +98,26 @@
   .sect { padding: 16px 0; border-bottom: 1px solid var(--line); }
   .sect:first-child { padding-top: 4px; }
   .sect-title { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 800; margin-bottom: 12px; }
-  .sect-title .num { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff;
-                     display: inline-flex; align-items: center; justify-content: center; font-size: 14px; }
   .chips { display: flex; gap: 8px; flex-wrap: wrap; }
-  .chip { padding: 8px 12px; border-radius: 10px; font-size: 15px; font-weight: 700; }
+  .chip { padding: 8px 12px; border-radius: 3px; font-size: 15px; font-weight: 700; }
   .chip.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
   .chip.bad { background: color-mix(in srgb, var(--down) 15%, transparent); color: var(--down); }
   .form2 { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .setup2 { display: grid; gap: 16px; align-items: start; }
   @media (min-width: 760px) { .form2 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   @media (min-width: 760px) { .setup2 { grid-template-columns: minmax(0, 1fr) 340px; } }
-  .layoutfig { margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+  .layoutfig { margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 3px; background: var(--bg); }
   .layoutfig figcaption { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
   .layoutfig svg { display: block; width: 100%; height: auto; }
   .form2 label, .note { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 700; }
   .form2 small { font-size: 12px; font-weight: 400; color: var(--muted); }
   .form2 input, .form2 select, .note input { font: inherit; font-size: 16px; font-weight: 400; color: var(--text);
-    background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+    background: var(--bg); border: 1px solid var(--line); border-radius: 3px; padding: 10px; }
   .note { margin-top: 12px; }
   .field-title { font-size: 14px; font-weight: 700; margin: 14px 0 6px; }
   .seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
   .seg button, .plancards button { font: inherit; border: 2px solid var(--line); background: var(--bg); color: var(--text);
-    border-radius: 10px; padding: 10px 6px; cursor: pointer; font-size: 15px; font-weight: 700; }
+    border-radius: 3px; padding: 10px 6px; cursor: pointer; font-size: 15px; font-weight: 700; }
   .seg button.on, .plancards button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
   .plancards { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .plancards button { text-align: left; padding: 12px; }
@@ -127,27 +125,27 @@
   .plancards b { float: right; font-size: 13px; color: var(--accent); }
   #colSetup.locked .gated { opacity: .35; pointer-events: none; }
   .btn:disabled { background: var(--unknown); cursor: not-allowed; }
-  .btn.big { display: block; width: 100%; font-size: 20px; padding: 16px; margin-top: 16px; border-radius: 12px; }
+  .btn.big { display: block; width: 100%; font-size: 20px; padding: 16px; margin-top: 16px; border-radius: 3px; }
   .row.center { justify-content: center; font-size: 14px; color: var(--muted); gap: 18px; }
   #planTotal { font-weight: 700; color: var(--text); margin-left: 6px; }
   #planPreview { margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; }
   #planPreview .arr { color: var(--muted); }
-  .pchip { padding: 4px 9px; border-radius: 999px; font-weight: 700; color: var(--c);
+  .pchip { padding: 4px 9px; border-radius: 3px; font-weight: 700; color: var(--c);
            background: color-mix(in srgb, var(--c) 14%, transparent); white-space: nowrap; }
   .pchip b { font-weight: 400; margin-left: 3px; }
   .prep { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 6px;
-          border: 1.5px dashed var(--line); border-radius: 12px; }
+          border: 1.5px dashed var(--line); border-radius: 3px; }
   .prep .times { font-weight: 800; margin-left: 2px; }
   #planTotal { margin-left: auto; color: var(--muted); }
   .planrow { display: grid; grid-template-columns: 1.6em 1fr 90px 32px; gap: 6px; align-items: center; margin-top: 6px; }
   .planrow span { color: var(--muted); font-size: 13px; text-align: right; }
   .planrow select, .planrow input { font: inherit; font-size: 14px; color: var(--text); background: var(--bg);
-    border: 1px solid var(--line); border-radius: 8px; padding: 6px; }
-  .planrow button { border: 0; background: var(--line); border-radius: 8px; height: 32px; cursor: pointer; color: var(--text); }
+    border: 1px solid var(--line); border-radius: 3px; padding: 6px; }
+  .planrow button { border: 0; background: var(--line); border-radius: 3px; height: 32px; cursor: pointer; color: var(--text); }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
   .warn { color: var(--fall); font-size: 13px; }
   .runhead { display: flex; justify-content: space-between; color: var(--muted); font-size: 14px; }
-  #guide { margin-top: 10px; border-radius: 14px; padding: 18px; background: var(--bg); border-left: 8px solid var(--gc, var(--muted));
+  #guide { margin-top: 10px; border-radius: 3px; padding: 18px; background: var(--bg); border-left: 8px solid var(--gc, var(--muted));
            display: grid; grid-template-columns: 1fr auto; grid-template-areas: "tag count" "now count" "detail count"; gap: 2px 16px; }
   #guide.urgent { animation: pulse 0.8s ease-in-out infinite; }
   .gtag { grid-area: tag; font-size: 13px; font-weight: 700; color: var(--gc, var(--muted)); }
@@ -161,13 +159,13 @@
   .progress { height: 6px; background: var(--line); border-radius: 3px; margin-top: 10px; overflow: hidden; }
   #gBar { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
   #gSteps { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
-  #gSteps span { font-size: 11px; padding: 2px 6px; border-radius: 6px; background: var(--line); color: var(--muted); }
+  #gSteps span { font-size: 11px; padding: 2px 6px; border-radius: 3px; background: var(--line); color: var(--muted); }
   #gSteps span.done { opacity: .45; }
   #gSteps span.now { color: #fff; font-weight: 700; }
   .labelnote { margin-top: 14px; font-size: 13px; color: var(--muted); }
   #colRx { color: var(--muted); font-size: 13px; margin-top: 8px; font-variant-numeric: tabular-nums; }
   .labels { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 12px; }
-  .labels button { font: inherit; font-size: 18px; font-weight: 800; color: #fff; border: 0; border-radius: 12px;
+  .labels button { font: inherit; font-size: 18px; font-weight: 800; color: #fff; border: 0; border-radius: 3px;
                    padding: 18px 8px; cursor: pointer; opacity: .55; }
   .labels button.on { opacity: 1; outline: 3px solid var(--text); }
   .labels small { display: block; font-size: 11px; font-weight: 500; opacity: .85; }
@@ -236,19 +234,19 @@
       <h2>데이터 수집</h2>
       <div id="colSetup">
         <div class="sect">
-          <div class="sect-title"><span class="num">1</span>장비 확인</div>
+          <div class="sect-title">장비 확인</div>
           <div class="setup2">
           <div class="chips" id="colCheck"></div>
           <figure class="layoutfig">
             <figcaption>기본 배치도</figcaption>
             <svg viewBox="0 0 340 250" role="img" aria-label="기본 배치도">
-              <rect x="6" y="6" width="328" height="238" rx="6" fill="none" stroke="var(--text)" stroke-width="3"/>
-              <rect x="118" y="88" width="112" height="84" rx="6" fill="color-mix(in srgb, var(--fall) 14%, transparent)" stroke="var(--fall)" stroke-dasharray="5 4"/>
+              <rect x="6" y="6" width="328" height="238" fill="none" stroke="var(--text)" stroke-width="3"/>
+              <rect x="118" y="88" width="112" height="84" fill="color-mix(in srgb, var(--fall) 14%, transparent)" stroke="var(--fall)" stroke-dasharray="5 4"/>
               <text x="174" y="112" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fall)">매트</text>
               <g stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="6 5" opacity=".75">
                 <line x1="44" y1="130" x2="290" y2="52"/><line x1="44" y1="130" x2="290" y2="130"/><line x1="44" y1="130" x2="290" y2="208"/>
               </g>
-              <rect x="18" y="114" width="28" height="32" rx="5" fill="var(--text)"/>
+              <rect x="18" y="114" width="28" height="32" fill="var(--text)"/>
               <text x="32" y="168" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">공유기</text>
               <g font-weight="700" text-anchor="middle">
                 <circle cx="300" cy="52" r="14" fill="var(--accent)"/><text x="300" y="57" fill="#fff" font-size="14">A</text>
@@ -263,7 +261,7 @@
           </div>
         </div>
         <div class="sect gated">
-          <div class="sect-title"><span class="num">2</span>기록 정보</div>
+          <div class="sect-title">기록 정보</div>
           <div class="form2">
             <label>수행자<input id="fSubject" placeholder="예: 승제"><small>걷고 넘어지는 사람</small></label>
             <label>배치<input id="fLayout" value="L1"><small>기기를 옮기면 L2</small></label>
@@ -278,7 +276,7 @@
           <input type="hidden" id="fCond" value="base">
         </div>
         <div class="sect gated">
-          <div class="sect-title"><span class="num">3</span>동작 계획</div>
+          <div class="sect-title">동작 계획</div>
           <div class="plancards" id="planCards"></div>
           <div id="planPreview"></div>
           <div id="planEditor" hidden>
@@ -354,7 +352,7 @@ function drawFigure(state) {
   const svg = $("figure");
   const floor = `<line x1="8" y1="152" x2="152" y2="152" stroke="var(--line)" stroke-width="4" stroke-linecap="round"/>`;
   if (state === "empty") {
-    svg.innerHTML = floor + `<rect x="52" y="28" width="56" height="124" rx="4" fill="none" stroke="var(--empty)"
+    svg.innerHTML = floor + `<rect x="52" y="28" width="56" height="124" fill="none" stroke="var(--empty)"
       stroke-width="4" stroke-dasharray="8 6"/><text x="80" y="96" text-anchor="middle" font-size="14" fill="var(--muted)">사람 없음</text>`;
     return;
   }
