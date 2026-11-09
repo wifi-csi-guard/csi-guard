@@ -331,7 +331,9 @@ static void csi_start(void)
         .acquire_csi_mu = true,
         .acquire_csi_dcm = true,
         .acquire_csi_beamformed = true,
-        .acquire_csi_he_stbc_mode = 2,
+        // 0 = the complete HE-LTF1. 2 sampled LTF1 and LTF2 alternately, i.e. neighbouring subcarriers
+        // from two space-time streams, so STBC frames of an empty room changed shape packet to packet.
+        .acquire_csi_he_stbc_mode = 0,
         .val_scale_cfg = 0,
         .dump_ack_en = false,
     };
@@ -509,6 +511,14 @@ static void wifi_start(const char *ssid, const char *pass)
     strlcpy((char *)cfg.sta.password, pass, sizeof(cfg.sta.password));
     cfg.sta.threshold.authmode = pass[0] ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;  // WPA2 or better
     cfg.sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
+    // Don't offer to be a beamformee: a router then sends to this board without steering. Beamformed
+    // frames carry the router's steering matrix, which it updates by itself, so an empty room's CSI
+    // switched shape every few packets (home LG U+ router: 11-52 % of frames, S106).
+    cfg.sta.he_su_beamformee_disabled = 1;
+    cfg.sta.he_trig_su_bmforming_feedback_disabled = 1;
+    cfg.sta.he_trig_mu_bmforming_partial_feedback_disabled = 1;
+    cfg.sta.vht_su_beamformee_disabled = 1;
+    cfg.sta.vht_mu_beamformee_disabled = 1;
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &cfg));
     ESP_ERROR_CHECK(esp_wifi_start());

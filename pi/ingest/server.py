@@ -34,7 +34,7 @@ class ReceiverStatus:
     connected: bool = True
     last_seen: float = 0.0  # host time of the last message
     csi_count: int = 0
-    invalid_count: int = 0  # packets the ESP marked invalid
+    invalid_count: int = 0  # packets the ESP marked invalid, and beamformed ones (pi.ingest.esp)
     lost_count: int = 0  # gaps in seq
     last_heartbeat: Heartbeat | None = None
     frames: deque = field(default_factory=deque)  # recent CsiFrame, oldest first

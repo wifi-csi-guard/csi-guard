@@ -731,7 +731,8 @@ function renderCollect(d) {
     const used = (c.recent || []).some(s => s.session === $("fSession").value.trim());
     if ((!suggested || used) && c.next_session) { $("fSession").value = c.next_session; suggested = true; }
     const on = d.receivers.filter(r => r.connected), lossy = on.filter(r => r.lost > 0);
-    const fast = on.length && on.every(r => r.rate >= 80);
+    // usable frames/s: beamformed frames are dropped (pi/ingest/esp.py), so a good link can show ~50/s
+    const fast = on.length && on.every(r => r.rate >= 40);
     const ready = on.length >= 3 && fast;  // loss is cumulative since start, so it only shows, never blocks
     $("colSetup").classList.toggle("locked", !ready);
     $("colStart").disabled = !ready;
