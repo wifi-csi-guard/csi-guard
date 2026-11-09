@@ -546,7 +546,7 @@ function guideFor(items, i, inStep) {
   return { now: name(it.label), detail: "" };
 }
 
-let spokenKey = null;
+let spokenKey = null, countedStep = null, countTimers = [];
 function speak(text) {
   if (!$("fVoice").checked || !window.speechSynthesis) return;
   speechSynthesis.cancel();
@@ -706,7 +706,8 @@ function renderCollect(d) {
       `<span class="chip ${on.length >= 3 ? "ok" : "bad"}">수신기 ${on.length}/3</span>` +
       `<span class="chip ${fast ? "ok" : "bad"}">속도 ${on.length ? Math.round(Math.min(...on.map(r => r.rate))) + "/s" : "-"}</span>` +
       `<span class="chip ${lossy.length ? "bad" : "ok"}">손실 ${lossy.length ? lossy.reduce((a, r) => a + r.lost, 0) : 0}</span>`;
-    lastStep = lastCount = spokenKey = null;
+    countTimers.forEach(clearTimeout); countTimers = [];
+    lastStep = lastCount = spokenKey = countedStep = null;
     return;
   }
   $("colSession").textContent = `${c.session} · ${c.subject} · ${COND[c.condition] || c.condition}`;
@@ -746,12 +747,25 @@ function renderGuide(p) {
     `<span class="${k < i ? "done" : k === i ? "now" : ""}" style="${k === i ? `background:${s.label ? color(s.label) : "var(--muted)"}` : ""}">` +
     `${s.label ? name(s.label) : "대기"} ${s.seconds}초</span>`).join("");
 
-  // sound: higher tone when a step starts, short beeps for 3-2-1; voice reads each new instruction
+  // sound: higher tone when a step starts, short beeps for 3-2-1; voice reads each new instruction,
+  // and before a fall counts "삼 · 이 · 일" then says "시작!" so the fall lands on the label boundary
+  // (scheduled from the remaining time, not polled, so "시작!" is on time)
   if (lastStep !== null && p.step !== lastStep) beep(1320, 250);
-  else if (left <= 3 && left !== lastCount && nxt) beep(880, 90);
+  else if (left >= 1 && left <= 3 && left !== lastCount && nxt) {
+    beep(880, 90);
+    if (p.items[i + 1].label === "fall" && countedStep !== p.step + 1) {
+      countedStep = p.step + 1;
+      countTimers = ["삼", "이", "일", "시작!"].map((w, k) => setTimeout(() => speak(w), p.left_s * 1000 - (3 - k) * 1000));
+    }
+  }
   lastStep = p.step; lastCount = left;
   const key = `${p.step}:${g.key ?? ""}`;
-  if (key !== spokenKey) { speak(g.now); spokenKey = key; }
+  if (key !== spokenKey) {
+    // short voice line before a fall, so the 3-2-1 countdown doesn't cut it off
+    const say = p.label === "fall" ? "시작!" : p.items[i + 1]?.label === "fall" ? "매트로 이동" : g.now;
+    if (!(p.label === "fall" && countedStep === p.step)) speak(say);
+    spokenKey = key;
+  }
 }
 
 // ---------- polling ----------
