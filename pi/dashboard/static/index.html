@@ -199,7 +199,7 @@
             <option value="base">기본 (밝음 · 가림 없음)</option><option value="dark">어두움 (불 끔)</option>
             <option value="obstacle">장애물 (가림)</option><option value="wall">벽 너머</option></select></label>
           <label>계획<select id="fPlanSel">
-            <option value="std">표준 5분 (PROTOCOL.md)</option><option value="fall">낙상 5회 (약 2분)</option>
+            <option value="std">표준 5분 (빈 방 · 움직임 · 정지 · 낙상 3회)</option><option value="fall">낙상 5회 (약 2분)</option>
             <option value="test">짧은 시험 30초</option><option value="">계획 없음 (버튼으로만)</option>
             <option value="custom">직접 입력</option></select></label>
           <label class="full">계획 내용 (라벨:초, 쉼표로)<textarea id="fPlan" rows="2"></textarea></label>
@@ -539,7 +539,8 @@ function renderCollect(d) {
       `<li class="${on.length >= 3 ? "ok" : "bad"}">수신기 ${on.length}/3대 연결</li>` +
       `<li class="${on.length && on.every(r => r.rate >= 80) ? "ok" : "bad"}">수신 속도 ${on.map(r => `rx${r.rx_id} ${Math.round(r.rate)}/s`).join(" · ") || "-"}</li>` +
       `<li class="${lossy.length ? "bad" : "ok"}">손실 ${lossy.length ? lossy.map(r => `rx${r.rx_id} ${r.lost}`).join(" · ") : "없음"}</li>` +
-      `<li>매트 · 배치 사진 · 조건 확인 (PROTOCOL.md)</li>`;
+      `<li>두꺼운 매트를 깔았나요? (낙상은 매트 위에서만 · 한 세션에 5번 이내 · 아프면 바로 중단)</li>` +
+      `<li>배치를 바꿨다면 사진을 찍고 배치 이름을 새로 정했나요? (예: L1 → L2)</li>`;
     lastStep = lastCount = spokenKey = null;
     return;
   }
