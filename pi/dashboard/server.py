@@ -1,6 +1,7 @@
 """Web dashboard: live detector + a small HTTP server (stdlib only, runs on the Pi).
 
-Run: python -m pi.dashboard --model data/models/cnn_wifall.pt
+Run: python -m pi.dashboard   (falls from data/models/fall_event.pkl if trained: then only fall vs
+everyday life; --model adds a window model for empty / moving / still)
 Then open http://<pi or pc ip>:8000 on any device on the same network.
 
 GET  /                    the page (static/index.html)
@@ -140,8 +141,8 @@ def main() -> None:
         sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description="Live detector with a web dashboard")
     # the SVM trained on our own sessions (pi.models.feature.svm) once it exists, else the WiFall CNN
-    svm = Path("data/models/svm.pkl")
-    ap.add_argument("--model", default=str(svm) if svm.exists() else "data/models/cnn_wifall.pt")
+    ap.add_argument("--model", help="window model for empty / moving / still (SVM .pkl or CNN .pt). Default: none "
+                    "when the fall-event model exists (only fall vs everyday life, and no torch needed), else the CNN")
     ap.add_argument("--port", type=int, default=DEFAULT_INGEST.port, help="UDP port for receivers")
     ap.add_argument("--http", type=int, default=DEFAULT_DASHBOARD.http_port, help="dashboard port")
     ap.add_argument("--no-hello", action="store_true")
@@ -165,7 +166,10 @@ def main() -> None:
         from pi.models.feature.fall_event import LiveFallEvents
         with open(args.fall_model, "rb") as f:
             fall_events = LiveFallEvents(pickle.load(f))  # ponytail: pickle runs code; only our own models
-    print(f"model: {args.model}, falls: {args.fall_model if fall_events else 'window model'}", flush=True)
+    if args.model is None and not fall_events:
+        args.model = "data/models/cnn_wifall.pt"
+    print(f"states: {args.model or 'fall / everyday only'}, falls: {args.fall_model if fall_events else 'window model'}",
+          flush=True)
     print(f"dashboard on http://0.0.0.0:{args.http}  (collection: {args.sessions_root}"
           f"{', Drive' if synced else ', local only'})", flush=True)
     ingest = IngestConfig(port=args.port, hello_interval_s=0 if args.no_hello else DEFAULT_INGEST.hello_interval_s)

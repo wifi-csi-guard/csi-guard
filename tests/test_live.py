@@ -97,3 +97,22 @@ def test_cnn_save_load_roundtrip(tmp_path):
     back = CnnClassifier.load(tmp_path / "m.pt")
     np.testing.assert_allclose(back.predict_proba(x), m.predict_proba(x), atol=1e-6)
     assert list(back.classes) == ["a", "b"]
+
+
+def test_fall_or_everyday_mode_needs_no_window_model():
+    class Events:  # stands in for LiveFallEvents: one fall decided on the third call
+        HISTORY_S = 20.0
+        calls = 0
+
+        def check(self, frames, now):
+            self.calls += 1
+            assert set(frames) == {1, 2}
+            return (0.2, 0.9, 0.95) if self.calls == 3 else None
+
+    core = IngestCore(IngestConfig())
+    _feed(core, 1, 20, 0.0, 150)
+    _feed(core, 2, 20, 0.0, 150)
+    det = LiveDetector(None, core, window_cfg=WindowConfig(length_s=1.0), fall_events=Events())
+    assert [det.decide(now=1.5).state for _ in range(2)] == [None, "daily"]  # everyday life, confirmed twice
+    d = det.decide(now=1.5)
+    assert d.raw == "fall" and d.state == "fall" and d.changed and d.probs["fall_event"] == 0.95

@@ -33,6 +33,7 @@ from pi.dsp.window import window_size
 from pi.ingest.hello import HelloBroadcaster
 from pi.ingest.server import IngestCore
 
+DAILY = "daily"  # fall-or-everyday mode (no window model): anything that is not a fall
 REBOOT_JUMP_S = 1.0  # ESP clock going back more than this: the receiver restarted
 
 
@@ -144,7 +145,10 @@ class LiveDetector:
                 rx_ids.append(rx_id)
 
         per_rx, probs, raw, ms = {}, {}, None, 0.0
-        if xs:
+        if xs and self.model is None:  # only "fall or everyday life": the event detector decides falls
+            per_rx = {rx: {DAILY: 1.0} for rx in rx_ids}
+            raw = DAILY
+        elif xs:
             t0 = time.perf_counter()
             p = np.concatenate([self.model.predict_proba(x[None]) for x in xs])  # receivers may differ in n_sub
             ms = (time.perf_counter() - t0) * 1000
@@ -169,8 +173,10 @@ class LiveDetector:
         return Decision(now, per_rx, probs, raw, self.confirmer.state, changed, ms, skipped)
 
 
-def load_model(path: str | Path):
-    """SVM (.pkl from pi.models.feature.svm) or CNN (.pt, needs torch)."""
+def load_model(path: str | Path | None):
+    """SVM (.pkl from pi.models.feature.svm), CNN (.pt, needs torch), or None (fall-or-everyday mode)."""
+    if path is None:
+        return None
     if str(path).endswith(".pkl"):
         import pickle
         with open(path, "rb") as f:
