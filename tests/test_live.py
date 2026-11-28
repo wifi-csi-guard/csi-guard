@@ -28,6 +28,16 @@ def test_last_window_handles_duplicates_and_warmup():
     assert last_window(short, DEFAULT_RESAMPLE, cfg) == "warming up"
 
 
+def test_last_window_after_receiver_restart_and_reorder():
+    cfg = WindowConfig(length_s=1.0)
+    old, new = 500 + np.arange(150) / 100, np.arange(150) / 100  # ESP clock restarts at 0 after a reflash
+    new[[10, 11]] = new[[11, 10]]  # one reordered pair, no duplicates
+    t = np.concatenate([old, new])
+    csi = np.concatenate([np.full((150, 4), 9), np.ones((150, 4))]).astype(np.complex64)
+    w = last_window(CsiRecording(1, t, csi, np.zeros(300, np.float32)), DEFAULT_RESAMPLE, cfg)
+    assert isinstance(w, np.ndarray) and np.allclose(w, 1)  # only frames after the restart
+
+
 class StubModel:
     """Says 'fall' when mean amplitude is above 10, else 'still'."""
     classes = np.array(["fall", "still"])
