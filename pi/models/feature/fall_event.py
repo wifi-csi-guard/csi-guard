@@ -1,0 +1,245 @@
+"""Event-level fall detection: cut motion events, judge each one by how it ends. Owner: 김승제
+
+Fixed 2 s windows could not tell a fall from walking (S108: 0 % fall recall), because a fall
+is one short burst whose meaning is in its context: it rises fast, stops abruptly and is
+followed by lying still (RT-Fall's sharp power decline, WiFall/DeFall's post-fall stillness).
+So, like those works:
+
+1. motion series per receiver: every 0.1 s, the spread over 0.5 s of the CSI shape (each
+   packet divided by its own mean, as the ESP changes its gain per packet)
+2. events: where any receiver rises above `ON_RATIO` x its quiet baseline; gaps shorter
+   than `MERGE_S` are joined, so walking to the mat and the fall become one event
+3. features of how each event ends, per receiver (falls end in a burst and an abrupt stop)
+4. a logistic regression decides fall / not fall, `DECIDE_AFTER_S` after the event ends
+   (enough to see the stillness that follows)
+
+    python -m pi.models.feature.fall_event "G:/내 드라이브/csi-guard-data/sessions/S108"
+"""
+from __future__ import annotations
+
+import argparse
+import pickle
+import sys
+import warnings
+from collections import deque
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+STEP_S = 0.1  # motion series resolution
+SPAN_S = 0.5  # spread of the CSI shape over this much time
+ON_RATIO = 3.0  # event: motion above this many times the quiet baseline (empty room ~0.03 after the S107 fix)
+MERGE_S = 1.0  # join events separated by less than this
+MIN_EVENT_S = 0.4
+END_S = 2.5  # "how it ends" looks at the last this-many seconds of an event
+DECIDE_AFTER_S = 4.0  # decide this long after the event ends (post-fall stillness)
+RECEIVERS = (1, 2, 3)
+PER_RX = ["end_peak", "stop", "post"]  # duration and whole-event peak hurt: walking merges into the fall event
+FEATURE_NAMES = [f"rx{r}_{n}" for r in RECEIVERS for n in PER_RX]
+
+
+def motion_series(t: np.ndarray, csi: np.ndarray, t0: float, t1: float) -> tuple[np.ndarray, np.ndarray]:
+    """Raw frames (time, complex CSI) -> (grid, motion) every STEP_S between t0 and t1."""
+    a = np.abs(csi).astype(np.float32)
+    a = a[:, np.isfinite(a).all(axis=0)]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        strong = a.mean(axis=0) > np.percentile(a.mean(axis=0), 30)  # weak subcarriers are mostly noise
+        a = a[:, strong]
+        a = a / (a.mean(axis=1, keepdims=True) + 1e-9)
+    grid = np.arange(t0, t1, STEP_S)
+    lo = np.searchsorted(t, grid - SPAN_S / 2)
+    hi = np.searchsorted(t, grid + SPAN_S / 2)
+    m = np.full(len(grid), np.nan)
+    for k, (i, j) in enumerate(zip(lo, hi)):
+        if j - i >= 10:
+            x = a[i:j]
+            m[k] = float(np.mean(x.std(axis=0) / (x.mean(axis=0) + 1e-9)))
+    return grid, m
+
+
+def baseline(m: np.ndarray) -> float:
+    """Quiet level: a low percentile, so a room with someone moving most of the time still works."""
+    v = m[np.isfinite(m)]
+    return float(np.percentile(v, 10)) if len(v) else np.nan
+
+
+def find_events(grid: np.ndarray, series: dict[int, np.ndarray], base: dict[int, float]) -> list[tuple[float, float]]:
+    """[(start, end)] where any receiver is above ON_RATIO x its baseline."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)  # grid edges without frames are NaN on every receiver
+        ratio = np.nanmax(np.stack([series[r] / base[r] for r in series]), axis=0)
+    on = np.nan_to_num(ratio) > ON_RATIO
+    events: list[list[float]] = []
+    for k in np.flatnonzero(on):
+        t = grid[k]
+        if events and t - events[-1][1] <= MERGE_S:
+            events[-1][1] = t
+        else:
+            events.append([t, t])
+    return [(a, b) for a, b in events if b - a >= MIN_EVENT_S]
+
+
+def event_features(grid: np.ndarray, series: dict[int, np.ndarray], base: dict[int, float],
+                   start: float, end: float) -> np.ndarray:
+    """How the event ends, per receiver, relative to that receiver's baseline (NaN if missing)."""
+    out = []
+    for r in RECEIVERS:
+        if r not in series:
+            out += [np.nan] * len(PER_RX)
+            continue
+        m, b = series[r] / base[r], base[r]
+        tail = (grid >= max(start, end - END_S)) & (grid <= end)
+        end_peak = np.nanmax(m[tail]) if tail.any() else np.nan
+        just_after = np.nanmedian(m[(grid > end) & (grid <= end + 0.7)])
+        post = np.nanmedian(m[(grid >= end + 1.0) & (grid <= end + DECIDE_AFTER_S)])
+        out += [end_peak, (end_peak - just_after) / end_peak, post]
+    return np.array(out, dtype=float)
+
+
+@dataclass
+class Event:
+    start: float
+    end: float
+    x: np.ndarray
+    label: str = ""  # session label at the end of the event (fall when a fall label overlaps its tail)
+    rnd: str = ""
+
+
+def session_events(path: str | Path) -> list[Event]:
+    """Every motion event in a session, labeled from its label segments (host time)."""
+    from pi.collect.session import load_session
+    from pi.models.feature.svm import split_rounds
+
+    s = load_session(path)
+    t0 = max(rec.t[0] - s.offsets[rx] for rx, rec in s.recordings.items())
+    t1 = min(rec.t[-1] - s.offsets[rx] for rx, rec in s.recordings.items())
+    series, grid = {}, None
+    for rx, rec in sorted(s.recordings.items()):
+        grid, series[rx] = motion_series(rec.t - s.offsets[rx], rec.csi, t0, t1)
+    base = {r: baseline(m) for r, m in series.items()}
+    rounds = split_rounds(s.labels)
+    round_start = [r[0][0] for r in rounds]
+    sid = s.meta.get("session_id", Path(path).name)
+    out = []
+    for a, b in find_events(grid, series, base):
+        if b + DECIDE_AFTER_S > grid[-1]:
+            continue
+        # the event ends with the fall: the person falls 1.5-3.5 s after the cue (reaction time), so the
+        # event may end up to 2.5 s past the fall label; a twitch while lying afterwards is not the fall
+        fall = any(l == "fall" and s0 <= b <= e + 2.5 and a < e for s0, e, l in s.labels)
+        at_end = next((l for s0, e, l in s.labels if s0 <= b < e), "none")
+        k = int(np.searchsorted(round_start, a, side="right"))
+        out.append(Event(a, b, event_features(grid, series, base, a, b), "fall" if fall else at_end, f"{sid}/r{k}"))
+    return out
+
+
+def make_model():
+    return make_pipeline(StandardScaler(), LogisticRegression(C=1.0, class_weight="balanced", max_iter=1000))
+
+
+class FallEventModel:
+    def __init__(self, threshold: float = 0.5):
+        self.threshold = threshold
+        self.clf = make_model()
+
+    def fit(self, x: np.ndarray, is_fall: np.ndarray) -> "FallEventModel":
+        self.fill = np.nanmedian(x, axis=0)
+        self.clf.fit(self._fill(x), is_fall)
+        return self
+
+    def _fill(self, x: np.ndarray) -> np.ndarray:  # a receiver that dropped out: its typical value
+        return np.where(np.isfinite(x), x, self.fill)
+
+    def proba(self, x: np.ndarray) -> np.ndarray:
+        return self.clf.predict_proba(self._fill(np.atleast_2d(x)))[:, 1]
+
+
+class LiveFallEvents:
+    """The same detector on live data: called once per live decision with each receiver's recent frames.
+
+    The quiet baseline comes from the last few minutes (one median per call), not from the 20 s
+    window, so walking for 20 s doesn't raise it. Each event is judged once, DECIDE_AFTER_S after it ends.
+    """
+    HISTORY_S = 20.0
+
+    def __init__(self, model: FallEventModel, quiet_memory: int = 300):
+        self.model = model
+        self.done_until = -np.inf  # events ending at or before this were judged already
+        self._quiet: dict[int, deque] = {}
+        self._memory = quiet_memory
+
+    def check(self, frames: dict[int, tuple[np.ndarray, np.ndarray]], now: float) -> tuple[float, float, float] | None:
+        """frames: rx -> (host times, complex CSI). Returns (start, end, fall probability) when a fall is
+        decided now, else None."""
+        series, grid = {}, None
+        for rx, (t, csi) in frames.items():
+            if len(t) >= 50:
+                grid, series[rx] = motion_series(t, csi, now - self.HISTORY_S, now)
+        if not series:
+            return None
+        base = {}
+        for rx, m in series.items():
+            recent = m[grid >= now - 1.0]
+            q = self._quiet.setdefault(rx, deque(maxlen=self._memory))
+            if np.isfinite(recent).any():
+                q.append(float(np.nanmedian(recent)))
+            base[rx] = float(np.percentile(q, 10)) if q else baseline(m)
+        found = None
+        for a, b in find_events(grid, series, base):
+            if b <= self.done_until + STEP_S or b + DECIDE_AFTER_S > now:  # the grid moves each call: allow one step
+                continue
+            self.done_until = b
+            p = float(self.model.proba(event_features(grid, series, base, a, b))[0])
+            if p >= self.model.threshold:
+                found = (a, b, p)
+        return found
+
+
+def main() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    ap = argparse.ArgumentParser(description="Event-level fall detection, evaluated round by round")
+    ap.add_argument("sessions", nargs="+")
+    ap.add_argument("--threshold", type=float, default=0.5, help="fall probability needed for an alert")
+    ap.add_argument("--save", default="data/models/fall_event.pkl")
+    args = ap.parse_args()
+
+    ev = [e for p in args.sessions for e in session_events(p)]
+    x = np.stack([e.x for e in ev])
+    y = np.array([e.label == "fall" for e in ev])
+    rnd = np.array([e.rnd for e in ev])
+    print(f"{len(ev)} events, {y.sum()} with a fall, rounds: {', '.join(sorted(set(rnd)))}")
+    if len(set(rnd)) < 2 or y.sum() < 2:
+        sys.exit("need at least 2 rounds with falls")
+
+    p = np.zeros(len(ev))
+    for r in sorted(set(rnd)):
+        te = rnd == r
+        p[te] = FallEventModel().fit(x[~te], y[~te]).proba(x[te])
+    print("leave one round out (events found automatically, no plan times):")
+    for thr in (0.3, 0.5, 0.7):
+        hit = p >= thr
+        fa = hit & ~y
+        kinds = ", ".join(f"{e.label}@{e.end:.0f}s" for e, f in zip(ev, fa) if f)
+        print(f"  threshold {thr:.1f}: falls {int((hit & y).sum())}/{int(y.sum())}, "
+              f"false alarms {int(fa.sum())}/{int((~y).sum())}" + (f" ({kinds})" if kinds else ""))
+    missed = [f"{e.rnd} {e.start:.0f}-{e.end:.0f}s p={q:.2f}" for e, q, f in zip(ev, p, y) if f and q < args.threshold]
+    if missed:
+        print("  missed at", args.threshold, ":", "; ".join(missed))
+
+    if args.save:
+        Path(args.save).parent.mkdir(parents=True, exist_ok=True)
+        with open(args.save, "wb") as fh:
+            # the package's class, not __main__'s: run with -m, pickle would record __main__.FallEventModel
+            from pi.models.feature.fall_event import FallEventModel as Saved
+            pickle.dump(Saved(args.threshold).fit(x, y), fh)
+        print(f"saved model trained on all events -> {args.save}")
+
+
+if __name__ == "__main__":
+    main()

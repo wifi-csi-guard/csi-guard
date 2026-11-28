@@ -1,6 +1,7 @@
 """Web dashboard: live detector + a small HTTP server (stdlib only, runs on the Pi).
 
-Run: python -m pi.dashboard --model data/models/cnn_wifall.pt
+Run: python -m pi.dashboard   (falls from data/models/fall_event.pkl if trained: then only fall vs
+everyday life; --model adds a window model for empty / moving / still)
 Then open http://<pi or pc ip>:8000 on any device on the same network.
 
 GET  /                    the page (static/index.html)
@@ -139,7 +140,9 @@ def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description="Live detector with a web dashboard")
-    ap.add_argument("--model", default="data/models/cnn_wifall.pt")
+    # the SVM trained on our own sessions (pi.models.feature.svm) once it exists, else the WiFall CNN
+    ap.add_argument("--model", help="window model for empty / moving / still (SVM .pkl or CNN .pt). Default: none "
+                    "when the fall-event model exists (only fall vs everyday life, and no torch needed), else the CNN")
     ap.add_argument("--port", type=int, default=DEFAULT_INGEST.port, help="UDP port for receivers")
     ap.add_argument("--http", type=int, default=DEFAULT_DASHBOARD.http_port, help="dashboard port")
     ap.add_argument("--no-hello", action="store_true")
@@ -148,6 +151,7 @@ def main() -> None:
     ap.add_argument("--sessions-root", default=str(drive / "sessions") if drive else "data/raw/sessions",
                     help="where collected sessions are saved (default: the Drive team folder if found)")
     ap.add_argument("--sessions-csv", default=str(drive / "sessions.csv") if drive else "data/sessions.csv")
+    ap.add_argument("--fall-model", default="data/models/fall_event.pkl", help="event-level fall model, if trained")
     args = ap.parse_args()
 
     state = DashboardState(DashboardConfig(http_port=args.http), notifiers=[print_alert])
@@ -155,13 +159,24 @@ def main() -> None:
     collect = CollectController(args.sessions_root, args.sessions_csv, on_event=state.add_event, synced=synced)
     collect.start_ticker()
     httpd = start_http(state, args.http, collect=collect)
+    fall_events = None
+    if Path(args.fall_model).exists():  # event-level fall detector (pi.models.feature.fall_event)
+        import pickle
+
+        from pi.models.feature.fall_event import LiveFallEvents
+        with open(args.fall_model, "rb") as f:
+            fall_events = LiveFallEvents(pickle.load(f))  # ponytail: pickle runs code; only our own models
+    if args.model is None and not fall_events:
+        args.model = "data/models/cnn_wifall.pt"
+    print(f"states: {args.model or 'fall / everyday only'}, falls: {args.fall_model if fall_events else 'window model'}",
+          flush=True)
     print(f"dashboard on http://0.0.0.0:{args.http}  (collection: {args.sessions_root}"
           f"{', Drive' if synced else ', local only'})", flush=True)
     ingest = IngestConfig(port=args.port, hello_interval_s=0 if args.no_hello else DEFAULT_INGEST.hello_interval_s)
     try:
         live.run(live.load_model(args.model), DEFAULT_DETECTOR, ingest, on_decision=state.on_decision,
                  on_status=state.on_status, on_start=state.attach, log_path=args.log,
-                 on_packet=collect.on_packet)
+                 on_packet=collect.on_packet, fall_events=fall_events)
     finally:
         saved = collect.close()  # don't lose a session that was still recording
         if saved:

@@ -7,7 +7,7 @@
 <style>
   :root {
     --bg: #f4f5f7; --card: #ffffff; --text: #1d2026; --muted: #6b7280; --line: #e3e6ea;
-    --empty: #9aa1ab; --moving: #2f7de1; --still: #2e9e6a; --fall: #d93a3a; --unknown: #c3c8cf;
+    --empty: #9aa1ab; --moving: #2f7de1; --still: #2e9e6a; --fall: #d93a3a; --daily: #2f7de1; --unknown: #c3c8cf;
     --ok: #2e9e6a; --down: #d93a3a; --accent: #2f7de1;
   }
   @media (prefers-color-scheme: dark) {
@@ -324,7 +324,7 @@
   </section>
 </main>
 <script>
-const NAMES = { empty: "빈 방", moving: "움직임", still: "정지", fall: "낙상" };
+const NAMES = { empty: "빈 방", moving: "움직임", still: "정지", fall: "낙상", daily: "일상" };  // daily: fall-or-everyday mode
 const ORDER = ["empty", "moving", "still", "fall"];
 const css = getComputedStyle(document.documentElement);
 const color = s => css.getPropertyValue("--" + (NAMES[s] ? s : "unknown")).trim();

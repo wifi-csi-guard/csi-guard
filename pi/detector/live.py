@@ -3,8 +3,10 @@
 Every `hop_s` the last window of each connected receiver is resampled, cut
 to exactly one window and classified. Receiver probabilities are averaged
 into one room state, and `StateConfirmer` only changes the shown state after
-the same label wins `confirm` decisions in a row (fall uses `confirm_fall`,
-kept short for the 3 s alert target).
+the same label wins `confirm` decisions in a row. A fall is confirmed when it
+wins `confirm_fall` of the last `fall_window` decisions (2 of 3), so a single
+stray window doesn't raise an alert but the 3 s target still holds. A model
+with `labels_from_proba` (the SVM) applies its own fall threshold.
 
 Run: python -m pi.detector.live --model data/models/cnn_wifall.pt
 Test without hardware: python -m pi.sim.fake_esp --wifall data/raw/wifall/WiFall --loop
@@ -16,7 +18,8 @@ import csv
 import socket
 import sys
 import time
-from dataclasses import dataclass, field
+from collections import deque
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable
 
@@ -30,6 +33,7 @@ from pi.dsp.window import window_size
 from pi.ingest.hello import HelloBroadcaster
 from pi.ingest.server import IngestCore
 
+DAILY = "daily"  # fall-or-everyday mode (no window model): anything that is not a fall
 REBOOT_JUMP_S = 1.0  # ESP clock going back more than this: the receiver restarted
 
 
@@ -67,18 +71,34 @@ def last_window(rec: CsiRecording, resample_cfg: ResampleConfig, window_cfg: Win
     return x
 
 
+def _frames_since(st, now: float, seconds: float) -> tuple[np.ndarray, np.ndarray]:
+    frames = [f for f in list(st.frames) if now - f.meta["host_t"] <= seconds]  # list(): one copy of the deque
+    if not frames:
+        return np.empty(0), np.empty((0, 0), np.complex64)
+    return np.array([f.meta["host_t"] for f in frames]), np.stack([f.csi for f in frames])
+
+
 class StateConfirmer:
-    def __init__(self, confirm: int = 2, confirm_fall: int = 1):
+    def __init__(self, confirm: int = 2, confirm_fall: int = 1, fall_window: int = 1):
         self.confirm, self.confirm_fall = confirm, confirm_fall
         self.state: str | None = None
         self._candidate: str | None = None
         self._count = 0
+        self._recent: deque[str | None] = deque(maxlen=max(1, fall_window, confirm_fall))
 
     def reset(self) -> None:
         self.state, self._candidate, self._count = None, None, 0
+        self._recent.clear()
+
+    def force(self, label: str) -> bool:
+        """Sets the state at once (an event-level fall decision already waited for the stillness)."""
+        changed = label != self.state
+        self.state, self._candidate, self._count = label, label, self.confirm
+        return changed
 
     def update(self, label: str | None) -> bool:
         """Feeds one decision; returns True if the confirmed state changed."""
+        self._recent.append(label)
         if label is None:
             self._candidate, self._count = None, 0
             return False
@@ -86,8 +106,11 @@ class StateConfirmer:
             self._count += 1
         else:
             self._candidate, self._count = label, 1
-        need = self.confirm_fall if label == "fall" else self.confirm
-        if label != self.state and self._count >= need:
+        if label == "fall":
+            ok = sum(x == "fall" for x in self._recent) >= self.confirm_fall
+        else:
+            ok = self._count >= self.confirm
+        if label != self.state and ok:
             self.state = label
             return True
         return False
@@ -95,10 +118,17 @@ class StateConfirmer:
 
 class LiveDetector:
     def __init__(self, model, core: IngestCore, cfg: DetectorConfig = DEFAULT_DETECTOR,
-                 resample_cfg: ResampleConfig = DEFAULT_RESAMPLE, window_cfg: WindowConfig = DEFAULT_WINDOW):
+                 resample_cfg: ResampleConfig = DEFAULT_RESAMPLE, window_cfg: WindowConfig = DEFAULT_WINDOW,
+                 fall_events=None):
         self.model, self.core, self.cfg = model, core, cfg
+        # pi.models.feature.fall_event.LiveFallEvents: when given, only it decides falls
+        self.fall_events = fall_events
         self.resample_cfg, self.window_cfg = resample_cfg, window_cfg
-        self.confirmer = StateConfirmer(cfg.confirm, cfg.confirm_fall)
+        self.confirmer = StateConfirmer(cfg.confirm, cfg.confirm_fall, cfg.fall_window)
+
+    def _recent_frames(self, now: float) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+        seconds = self.fall_events.HISTORY_S
+        return {rx: _frames_since(st, now, seconds) for rx, st in self.core.receivers.items() if st.connected}
 
     def decide(self, now: float) -> Decision:
         # a little extra history so the resampled grid still covers a full window
@@ -115,7 +145,10 @@ class LiveDetector:
                 rx_ids.append(rx_id)
 
         per_rx, probs, raw, ms = {}, {}, None, 0.0
-        if xs:
+        if xs and self.model is None:  # only "fall or everyday life": the event detector decides falls
+            per_rx = {rx: {DAILY: 1.0} for rx in rx_ids}
+            raw = DAILY
+        elif xs:
             t0 = time.perf_counter()
             p = np.concatenate([self.model.predict_proba(x[None]) for x in xs])  # receivers may differ in n_sub
             ms = (time.perf_counter() - t0) * 1000
@@ -123,7 +156,16 @@ class LiveDetector:
             per_rx = {rx: dict(zip(classes, map(float, row))) for rx, row in zip(rx_ids, p)}
             mean = p.mean(axis=0)
             probs = dict(zip(classes, map(float, mean)))
-            raw = classes[int(mean.argmax())]
+            pick = getattr(self.model, "labels_from_proba", None)  # SVM: fall threshold, not plain argmax
+            raw = str(pick(mean[None])[0]) if pick else classes[int(mean.argmax())]
+        if self.fall_events is not None:
+            if raw == "fall":
+                raw = "moving"  # a single window can't tell a fall from walking; the event detector decides
+            ev = self.fall_events.check(self._recent_frames(now), now)
+            if ev:
+                probs = dict(probs, fall_event=round(ev[2], 3))
+                changed = self.confirmer.force("fall")
+                return Decision(now, per_rx, probs, "fall", self.confirmer.state, changed, ms, skipped)
         if not per_rx and not skipped and self.confirmer.state is not None:
             self.confirmer.reset()  # every receiver is gone: the old state is no longer known
             return Decision(now, {}, {}, None, None, True, 0.0, {})
@@ -131,8 +173,15 @@ class LiveDetector:
         return Decision(now, per_rx, probs, raw, self.confirmer.state, changed, ms, skipped)
 
 
-def load_model(path: str | Path):
-    from pi.models.deep.cnn import CnnClassifier  # needs torch
+def load_model(path: str | Path | None):
+    """SVM (.pkl from pi.models.feature.svm), CNN (.pt, needs torch), or None (fall-or-everyday mode)."""
+    if path is None:
+        return None
+    if str(path).endswith(".pkl"):
+        import pickle
+        with open(path, "rb") as f:
+            return pickle.load(f)  # ponytail: pickle runs code on load; only load models we trained
+    from pi.models.deep.cnn import CnnClassifier
     return CnnClassifier.load(path)
 
 
@@ -154,7 +203,7 @@ def run(model, cfg: DetectorConfig = DEFAULT_DETECTOR, ingest_cfg: IngestConfig 
         on_decision: Callable[[Decision], None] | None = None, log_path: str | None = None,
         duration_s: float | None = None, on_status: Callable[[int, bool], None] | None = None,
         on_start: Callable[[IngestCore], None] | None = None,
-        on_packet: Callable[[bytes, float], None] | None = None) -> None:
+        on_packet: Callable[[bytes, float], None] | None = None, fall_events=None) -> None:
     """Blocks until duration_s (or Ctrl+C). on_start receives the IngestCore so a
     viewer (the dashboard) can read receiver statistics; on_packet gets every raw
     datagram with its host time (the dashboard records sessions from it)."""
@@ -166,7 +215,7 @@ def run(model, cfg: DetectorConfig = DEFAULT_DETECTOR, ingest_cfg: IngestConfig 
     core = IngestCore(ingest_cfg, on_status=status)
     if on_start:
         on_start(core)
-    det = LiveDetector(model, core, cfg)
+    det = LiveDetector(model, core, cfg, fall_events=fall_events)
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 20)
     sock.bind(("0.0.0.0", ingest_cfg.port))
@@ -229,7 +278,7 @@ def main() -> None:
 
     model = load_model(args.model)
     ingest = IngestConfig(port=args.port, hello_interval_s=0 if args.no_hello else DEFAULT_INGEST.hello_interval_s)
-    cfg = DetectorConfig(hop_s=args.hop, confirm=DEFAULT_DETECTOR.confirm, confirm_fall=DEFAULT_DETECTOR.confirm_fall)
+    cfg = replace(DEFAULT_DETECTOR, hop_s=args.hop)
     run(model, cfg, ingest, log_path=args.log, duration_s=args.duration)
 
 

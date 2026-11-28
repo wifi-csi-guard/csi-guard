@@ -17,6 +17,15 @@ def test_confirmer_needs_repeats_except_fall():
     assert c.state is None
 
 
+def test_fall_needs_two_of_the_last_three_decisions():
+    c = StateConfirmer(confirm=2, confirm_fall=2, fall_window=3)
+    assert [c.update(x) for x in ["still", "fall", "still", "fall"]] == [False, False, False, True]
+    c = StateConfirmer(confirm=2, confirm_fall=2, fall_window=3)
+    for x in ["fall", "still", "still", "fall", None, "still", "fall"]:  # never 2 falls within 3
+        c.update(x)
+        assert c.state != "fall"
+
+
 def test_last_window_handles_duplicates_and_warmup():
     cfg = WindowConfig(length_s=1.0)
     t = np.arange(150) / 100
@@ -61,7 +70,9 @@ def test_live_detector_combines_receivers_and_clears_state():
     _feed(core, 1, 20, 0.0, 150)
     _feed(core, 2, 20, 0.0, 150)
     d = det.decide(now=1.5)
-    assert d.raw == "fall" and d.state == "fall" and d.changed and set(d.per_rx) == {1, 2}
+    assert d.raw == "fall" and d.state is None and set(d.per_rx) == {1, 2}  # 1 of the needed 2 falls in 3
+    d = det.decide(now=1.5)
+    assert d.state == "fall" and d.changed
     assert "FALL" in format_decision(d, 0.0)
 
     _feed(core, 1, 2, 1.5, 150)  # rx1 goes quiet-looking, rx2 stops sending
@@ -86,3 +97,22 @@ def test_cnn_save_load_roundtrip(tmp_path):
     back = CnnClassifier.load(tmp_path / "m.pt")
     np.testing.assert_allclose(back.predict_proba(x), m.predict_proba(x), atol=1e-6)
     assert list(back.classes) == ["a", "b"]
+
+
+def test_fall_or_everyday_mode_needs_no_window_model():
+    class Events:  # stands in for LiveFallEvents: one fall decided on the third call
+        HISTORY_S = 20.0
+        calls = 0
+
+        def check(self, frames, now):
+            self.calls += 1
+            assert set(frames) == {1, 2}
+            return (0.2, 0.9, 0.95) if self.calls == 3 else None
+
+    core = IngestCore(IngestConfig())
+    _feed(core, 1, 20, 0.0, 150)
+    _feed(core, 2, 20, 0.0, 150)
+    det = LiveDetector(None, core, window_cfg=WindowConfig(length_s=1.0), fall_events=Events())
+    assert [det.decide(now=1.5).state for _ in range(2)] == [None, "daily"]  # everyday life, confirmed twice
+    d = det.decide(now=1.5)
+    assert d.raw == "fall" and d.state == "fall" and d.changed and d.probs["fall_event"] == 0.95
