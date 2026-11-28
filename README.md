@@ -128,7 +128,7 @@ csi-guard/
   - 브랜치 이름: `feat/…`, `fix/…`, `docs/…` (예: `feat/firmware-csi`)
   - PR은 상대방 리뷰 1개 후 병합
 - `protocol/`의 메시지 형식을 바꿀 때는 `firmware/`와 `pi/ingest/`를 같은 PR에서 함께 수정한다.
-- 수집 데이터는 Git에 올리지 않고 Google Drive로 공유하며, `data/sessions.csv`에 세션을 기록한다.
+- 수집 데이터는 Git에 올리지 않는다. 대시보드가 Google Drive 팀 폴더 `csi-guard-data`에 바로 저장한다 (`data/PROTOCOL.md` 5절).
 - 상세 설계는 Notion에서 관리한다.
 
 ## 개발 환경

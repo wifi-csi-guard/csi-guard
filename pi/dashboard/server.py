@@ -3,27 +3,37 @@
 Run: python -m pi.dashboard --model data/models/cnn_wifall.pt
 Then open http://<pi or pc ip>:8000 on any device on the same network.
 
-GET  /            the page (static/index.html)
-GET  /api/state   current snapshot as JSON (the page polls this every second)
-POST /api/ack     acknowledge the active fall alert
+GET  /                    the page (static/index.html)
+GET  /api/state           current snapshot as JSON (the page polls this every second)
+GET  /api/csi             recent amplitude per receiver, downsampled (?seconds=2..30, ?img=0 for motion only)
+POST /api/ack             acknowledge the active fall alert
+POST /api/collect/start   {session, subject, layout, band, condition, note, plan} -> start recording
+POST /api/collect/label   {label: "empty" | "moving" | "still" | "fall" | null}
+POST /api/collect/stop    save the session (same files as `python -m pi.collect.record`)
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 from pi.config import DEFAULT_DASHBOARD, DEFAULT_DETECTOR, DEFAULT_INGEST, DashboardConfig, IngestConfig
+from pi.dashboard import csi_preview
+from pi.dashboard.collect import CollectController, CollectError
 from pi.dashboard.state import DashboardState
 from pi.detector import live
 
 STATIC = Path(__file__).parent / "static"
+MAX_BODY = 16 * 1024
 
 
-def make_handler(state: DashboardState):
+def make_handler(state: DashboardState, collect: CollectController | None = None):
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code: int, body: bytes, ctype: str) -> None:
             self.send_response(code)
@@ -33,18 +43,62 @@ def make_handler(state: DashboardState):
             self.end_headers()
             self.wfile.write(body)
 
+        def _json(self, code: int, obj) -> None:
+            self._send(code, json.dumps(obj, ensure_ascii=False).encode(), "application/json")
+
+        def _body(self) -> dict:
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > MAX_BODY:
+                raise CollectError(413, "요청이 너무 큽니다")
+            try:
+                data = json.loads(self.rfile.read(n) or b"{}")
+            except ValueError:
+                raise CollectError(400, "JSON이 아닙니다") from None
+            if not isinstance(data, dict):
+                raise CollectError(400, "JSON 객체가 필요합니다")
+            return data
+
         def do_GET(self):
-            if self.path in ("/", "/index.html"):
+            url = urlsplit(self.path)
+            path = url.path  # other query parameters are ignored (cache busters, phone browsers)
+            if path in ("/", "/index.html"):
                 self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
-            elif self.path == "/api/state":
-                self._send(200, json.dumps(state.snapshot(), ensure_ascii=False).encode(), "application/json")
+            elif path == "/api/state":
+                snap = state.snapshot()
+                if collect:
+                    snap["collect"] = collect.snapshot()
+                self._json(200, snap)
+            elif path == "/api/csi":
+                # ?seconds=2..30 (default 10), ?img=0 -> motion index only (status tab)
+                q = parse_qs(url.query)
+                try:
+                    seconds = min(max(float(q.get("seconds", ["10"])[0]), 2.0), 30.0)
+                except ValueError:
+                    seconds = 10.0
+                with_img = q.get("img", ["1"])[0] != "0"
+                self._json(200, csi_preview.preview(state.core, time.monotonic(), seconds=seconds, with_img=with_img)
+                           if state.core else {"rx": {}})
             else:
                 self._send(404, b"not found", "text/plain")
 
         def do_POST(self):
-            if self.path == "/api/ack":
+            path = urlsplit(self.path).path
+            if path == "/api/ack":
                 state.acknowledge()
                 self._send(200, b"{}", "application/json")
+            elif collect and path.startswith("/api/collect/"):
+                try:
+                    if path == "/api/collect/start":
+                        self._json(200, collect.start(self._body()))
+                    elif path == "/api/collect/label":
+                        collect.set_label(self._body().get("label"))
+                        self._json(200, {})
+                    elif path == "/api/collect/stop":
+                        self._json(200, collect.stop())
+                    else:
+                        self._send(404, b"not found", "text/plain")
+                except CollectError as e:
+                    self._json(e.status, {"error": str(e)})
             else:
                 self._send(404, b"not found", "text/plain")
 
@@ -54,10 +108,27 @@ def make_handler(state: DashboardState):
     return Handler
 
 
-def start_http(state: DashboardState, port: int, host: str = "0.0.0.0") -> ThreadingHTTPServer:
-    httpd = ThreadingHTTPServer((host, port), make_handler(state))
+def start_http(state: DashboardState, port: int, host: str = "0.0.0.0",
+               collect: CollectController | None = None) -> ThreadingHTTPServer:
+    httpd = ThreadingHTTPServer((host, port), make_handler(state, collect))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return httpd
+
+
+def drive_data_dir() -> Path | None:
+    """The team folder synced by Google Drive for Desktop (X:/내 드라이브/csi-guard-data), if this PC has it.
+
+    Saving sessions there shares them with no upload step. CSI_GUARD_DATA overrides the search."""
+    if env := os.environ.get("CSI_GUARD_DATA"):
+        return Path(env)
+    if os.name != "nt":
+        return None  # Pi: no Drive client; sessions stay in data/raw/sessions (copy with rclone)
+    for letter in "GHIJKLMNOPQRSTUVWXYZDEF":
+        for name in ("내 드라이브", "My Drive"):
+            p = Path(f"{letter}:/{name}/csi-guard-data")
+            if p.is_dir():
+                return p
+    return None
 
 
 def print_alert(event: dict) -> None:
@@ -73,16 +144,28 @@ def main() -> None:
     ap.add_argument("--http", type=int, default=DEFAULT_DASHBOARD.http_port, help="dashboard port")
     ap.add_argument("--no-hello", action="store_true")
     ap.add_argument("--log", help="also write every decision to this CSV")
+    drive = drive_data_dir()
+    ap.add_argument("--sessions-root", default=str(drive / "sessions") if drive else "data/raw/sessions",
+                    help="where collected sessions are saved (default: the Drive team folder if found)")
+    ap.add_argument("--sessions-csv", default=str(drive / "sessions.csv") if drive else "data/sessions.csv")
     args = ap.parse_args()
 
     state = DashboardState(DashboardConfig(http_port=args.http), notifiers=[print_alert])
-    httpd = start_http(state, args.http)
-    print(f"dashboard on http://0.0.0.0:{args.http}", flush=True)
+    synced = drive is not None and Path(args.sessions_root).resolve().is_relative_to(drive.resolve())
+    collect = CollectController(args.sessions_root, args.sessions_csv, on_event=state.add_event, synced=synced)
+    collect.start_ticker()
+    httpd = start_http(state, args.http, collect=collect)
+    print(f"dashboard on http://0.0.0.0:{args.http}  (collection: {args.sessions_root}"
+          f"{', Drive' if synced else ', local only'})", flush=True)
     ingest = IngestConfig(port=args.port, hello_interval_s=0 if args.no_hello else DEFAULT_INGEST.hello_interval_s)
     try:
         live.run(live.load_model(args.model), DEFAULT_DETECTOR, ingest, on_decision=state.on_decision,
-                 on_status=state.on_status, on_start=state.attach, log_path=args.log)
+                 on_status=state.on_status, on_start=state.attach, log_path=args.log,
+                 on_packet=collect.on_packet)
     finally:
+        saved = collect.close()  # don't lose a session that was still recording
+        if saved:
+            print(f"saved running session {saved['session']} -> {saved['path']}", flush=True)
         httpd.shutdown()
 
 

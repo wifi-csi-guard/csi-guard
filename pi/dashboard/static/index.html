@@ -8,7 +8,7 @@
   :root {
     --bg: #f4f5f7; --card: #ffffff; --text: #1d2026; --muted: #6b7280; --line: #e3e6ea;
     --empty: #9aa1ab; --moving: #2f7de1; --still: #2e9e6a; --fall: #d93a3a; --unknown: #c3c8cf;
-    --ok: #2e9e6a; --down: #d93a3a;
+    --ok: #2e9e6a; --down: #d93a3a; --accent: #2f7de1;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #14161a; --card: #1e2127; --text: #e8eaed; --muted: #9aa1ab; --line: #2c3038; --unknown: #4a4f58; }
@@ -16,89 +16,311 @@
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
          background: var(--bg); color: var(--text); }
-  header { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; }
-  header h1 { font-size: 18px; margin: 0; }
-  #conn { font-size: 13px; color: var(--muted); }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; flex-wrap: wrap;
+           max-width: 1080px; margin: 0 auto; }
+  header h1 { font-size: 18px; margin: 0 8px 0 0; }
+  nav { display: flex; gap: 4px; background: var(--line); border-radius: 3px; padding: 3px; }
+  nav a { padding: 6px 14px; border-radius: 3px; font-size: 14px; font-weight: 600; color: var(--muted);
+          text-decoration: none; }
+  nav a.on { background: var(--card); color: var(--text); }
+  #conn { margin-left: auto; font-size: 13px; color: var(--muted); }
   #conn.bad { color: var(--down); font-weight: 600; }
-  main { max-width: 960px; margin: 0 auto; padding: 0 16px 24px; display: grid; gap: 12px;
-         grid-template-columns: minmax(0, 1fr); }
-  main > * { min-width: 0; }
-  @media (min-width: 760px) { main { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } .wide { grid-column: 1 / -1; } }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  main { max-width: 1080px; margin: 0 auto; padding: 0 16px 24px; }
+  .tab { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+  .tab[hidden] { display: none; }
+  @media (min-width: 760px) { .two { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } .wide { grid-column: 1 / -1; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: 16px; min-width: 0; }
   .card h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 10px; }
-  #alert { display: none; background: var(--fall); color: #fff; border-radius: 12px; padding: 14px 16px;
-           align-items: center; justify-content: space-between; gap: 12px; }
-  #alert.on { display: flex; animation: pulse 1.2s ease-in-out infinite; }
-  @keyframes pulse { 50% { opacity: .75; } }
-  #alert strong { font-size: 18px; }
-  #alert button { background: #fff; color: var(--fall); border: 0; border-radius: 8px; padding: 8px 14px;
-                  font-weight: 700; cursor: pointer; }
-  #stateCard { display: flex; flex-direction: column; justify-content: center; min-height: 170px; }
-  #stateName { font-size: 44px; font-weight: 800; margin: 0; }
-  #stateMeta { color: var(--muted); font-size: 14px; margin-top: 6px; }
-  .bar { display: grid; grid-template-columns: 56px 1fr 44px; align-items: center; gap: 8px; margin: 6px 0;
-         font-size: 14px; }
-  .bar .track { height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; }
-  .bar .fill { height: 100%; border-radius: 5px; transition: width .4s; }
-  .bar .pct { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
-  #timeline { width: 100%; height: 34px; display: block; border-radius: 6px; background: var(--line); }
+  .empty-note { color: var(--muted); font-size: 14px; }
   .axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; }
   .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 8px; }
   .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+
+  /* alert */
+  #alert { display: none; background: var(--fall); color: #fff; border-radius: 3px; padding: 14px 16px;
+           align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  #alert.on { display: flex; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .75; } }
+  #alert strong { font-size: 20px; }
+  #alert button { background: #fff; color: var(--fall); border: 0; border-radius: 3px; padding: 10px 16px;
+                  font-weight: 700; font-size: 15px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+
+  /* status tab */
+  #hero { display: grid; grid-template-columns: 200px 1fr; gap: 20px; align-items: center; }
+  @media (max-width: 560px) { #hero { grid-template-columns: 1fr; justify-items: center; text-align: center; } }
+  #figure { width: 200px; height: 200px; }
+  #figure .body { stroke-width: 7; stroke-linecap: round; fill: none; }
+  #stateName { font-size: 52px; font-weight: 800; margin: 0; line-height: 1.1; }
+  #stateMeta { color: var(--muted); font-size: 16px; margin-top: 6px; }
+  #rxDots { margin-top: 14px; display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
+  #rxDots span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+                         margin-right: 5px; background: var(--c); vertical-align: 0; }
+  #live { width: 100%; height: 180px; display: block; border-radius: 3px; background: var(--bg); }
+
+  /* signal tab */
+  #rxCards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .rxcard h3 { margin: 0 0 4px; font-size: 15px; }
+  .rxcard .meta { font-size: 12px; color: var(--muted); margin-bottom: 8px; font-variant-numeric: tabular-nums; }
+  .rxcard canvas { width: 100%; display: block; border-radius: 3px; background: var(--line); image-rendering: pixelated; }
+  .rxcard canvas.heat { height: 140px; }
+  .rxcard canvas.motion { height: 50px; margin-top: 6px; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   th, td { text-align: left; padding: 7px 4px; border-bottom: 1px solid var(--line); }
   th { color: var(--muted); font-weight: 600; font-size: 12px; }
   td.num { font-variant-numeric: tabular-nums; }
-  .pill { font-size: 12px; padding: 2px 8px; border-radius: 10px; color: #fff; }
-  #events { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; font-size: 14px; }
+  .pill { font-size: 12px; padding: 2px 8px; border-radius: 3px; color: #fff; }
+  .scroll { overflow-x: auto; }
+  .bar { display: grid; grid-template-columns: 56px 1fr 44px; align-items: center; gap: 8px; margin: 6px 0; font-size: 14px; }
+  .bar .track { height: 10px; background: var(--line); border-radius: 3px; overflow: hidden; }
+  .bar .fill { height: 100%; border-radius: 3px; transition: width .4s; }
+  .bar .pct { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  #events { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow-y: auto; font-size: 14px; }
   #events li { padding: 6px 0; border-bottom: 1px solid var(--line); display: flex; gap: 10px; }
   #events time { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 56px; }
   #events li.alert { color: var(--fall); font-weight: 700; }
-  .empty-note { color: var(--muted); font-size: 14px; }
-  .scroll { overflow-x: auto; }
+
+  /* collect tab */
+  .check { list-style: none; padding: 0; margin: 0; font-size: 14px; }
+  .check li { padding: 4px 0; }
+  .check li::before { content: "○ "; color: var(--muted); }
+  .check li.ok::before { content: "● "; color: var(--ok); }
+  .check li.bad::before { content: "● "; color: var(--down); }
+  .form { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+  .form input, .form select, .form textarea { font: inherit; font-size: 14px; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 3px; padding: 7px 8px; }
+  .form .full { grid-column: 1 / -1; }
+  .btn { font: inherit; font-weight: 700; border: 0; border-radius: 3px; padding: 10px 16px; cursor: pointer;
+         background: var(--accent); color: #fff; }
+  .btn.stop { background: var(--muted); }
+  .btn.small { padding: 6px 12px; font-size: 13px; margin-top: 6px; }
+  /* collect setup: three numbered sections */
+  .sect { padding: 16px 0; border-bottom: 1px solid var(--line); }
+  .sect:first-child { padding-top: 4px; }
+  .sect-title { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 800; margin-bottom: 12px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { padding: 8px 12px; border-radius: 3px; font-size: 15px; font-weight: 700; }
+  .chip.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+  .chip.bad { background: color-mix(in srgb, var(--down) 15%, transparent); color: var(--down); }
+  .form2 { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .setup2 { display: grid; gap: 16px; align-items: start; }
+  @media (min-width: 760px) { .form2 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @media (min-width: 760px) { .setup2 { grid-template-columns: minmax(0, 1fr) 340px; } }
+  .layoutfig { margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 3px; background: var(--bg); }
+  .layoutfig figcaption { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+  .layoutfig svg { display: block; width: 100%; height: auto; }
+  .form2 label, .note { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 700; }
+  .form2 small { font-size: 12px; font-weight: 400; color: var(--muted); }
+  .form2 input, .form2 select, .note input { font: inherit; font-size: 16px; font-weight: 400; color: var(--text);
+    background: var(--bg); border: 1px solid var(--line); border-radius: 3px; padding: 10px; }
+  .note { margin-top: 12px; }
+  .field-title { font-size: 14px; font-weight: 700; margin: 14px 0 6px; }
+  .seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .seg button, .plancards button { font: inherit; border: 2px solid var(--line); background: var(--bg); color: var(--text);
+    border-radius: 3px; padding: 10px 6px; cursor: pointer; font-size: 15px; font-weight: 700; }
+  .seg button.on, .plancards button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
+  .plancards { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .plancards button { text-align: left; padding: 12px; }
+  .plancards small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); margin-top: 3px; }
+  .plancards b { float: right; font-size: 13px; color: var(--accent); }
+  #colSetup.locked .gated { opacity: .35; pointer-events: none; }
+  .btn:disabled { background: var(--unknown); cursor: not-allowed; }
+  .btn.big { display: block; width: 100%; font-size: 20px; padding: 16px; margin-top: 16px; border-radius: 3px; }
+  .row.center { justify-content: center; font-size: 14px; color: var(--muted); gap: 18px; }
+  #planTotal { font-weight: 700; color: var(--text); margin-left: 6px; }
+  #planPreview { margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; }
+  #planPreview .arr { color: var(--muted); }
+  .pchip { padding: 4px 9px; border-radius: 3px; font-weight: 700; color: var(--c);
+           background: color-mix(in srgb, var(--c) 14%, transparent); white-space: nowrap; }
+  .pchip b { font-weight: 400; margin-left: 3px; }
+  .prep { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 6px;
+          border: 1.5px dashed var(--line); border-radius: 3px; }
+  .prep .times { font-weight: 800; margin-left: 2px; }
+  #planTotal { margin-left: auto; color: var(--muted); }
+  .planrow { display: grid; grid-template-columns: 1.6em 1fr 90px 32px; gap: 6px; align-items: center; margin-top: 6px; }
+  .planrow span { color: var(--muted); font-size: 13px; text-align: right; }
+  .planrow select, .planrow input { font: inherit; font-size: 14px; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 3px; padding: 6px; }
+  .planrow button { border: 0; background: var(--line); border-radius: 3px; height: 32px; cursor: pointer; color: var(--text); }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .warn { color: var(--fall); font-size: 13px; }
+  .runhead { display: flex; justify-content: space-between; color: var(--muted); font-size: 14px; }
+  #guide { margin-top: 10px; border-radius: 3px; padding: 18px; background: var(--bg); border-left: 8px solid var(--gc, var(--muted));
+           display: grid; grid-template-columns: 1fr auto; grid-template-areas: "tag count" "now count" "detail count"; gap: 2px 16px; }
+  #guide.urgent { animation: pulse 0.8s ease-in-out infinite; }
+  .gtag { grid-area: tag; font-size: 13px; font-weight: 700; color: var(--gc, var(--muted)); }
+  #gNow { grid-area: now; font-size: 40px; font-weight: 800; line-height: 1.2; color: var(--gc, var(--text)); }
+  #gDetail { grid-area: detail; font-size: 16px; color: var(--muted); margin-top: 4px; }
+  #gCount { grid-area: count; align-self: center; font-size: 56px; font-weight: 800; font-variant-numeric: tabular-nums;
+            color: var(--gc, var(--text)); min-width: 2ch; text-align: right; }
+  @media (max-width: 560px) { #gNow { font-size: 26px; } #gCount { font-size: 42px; } }
+  #gNext { margin-top: 10px; font-size: 16px; min-height: 22px; }
+  #gNext.soon { font-weight: 800; color: var(--fall); }
+  .progress { height: 6px; background: var(--line); border-radius: 3px; margin-top: 10px; overflow: hidden; }
+  #gBar { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  #gSteps { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
+  #gSteps span { font-size: 11px; padding: 2px 6px; border-radius: 3px; background: var(--line); color: var(--muted); }
+  #gSteps span.done { opacity: .45; }
+  #gSteps span.now { color: #fff; font-weight: 700; }
+  .labelnote { margin-top: 14px; font-size: 13px; color: var(--muted); }
+  #colRx { color: var(--muted); font-size: 13px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+  .labels { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 12px; }
+  .labels button { font: inherit; font-size: 18px; font-weight: 800; color: #fff; border: 0; border-radius: 3px;
+                   padding: 18px 8px; cursor: pointer; opacity: .55; }
+  .labels button.on { opacity: 1; outline: 3px solid var(--text); }
+  .labels small { display: block; font-size: 11px; font-weight: 500; opacity: .85; }
+  #colWhere { font-size: 13px; margin-bottom: 8px; word-break: break-all; }
+  #colWhere.bad { color: var(--fall); font-weight: 700; }
+  #colRecent { font-size: 13px; margin: 0; padding-left: 18px; color: var(--muted); }
 </style>
 </head>
 <body>
 <header>
   <h1>CSI Guard</h1>
-  <span id="conn">연결 중…</span>
+  <nav>
+    <a href="#status" data-tab="status">상태</a>
+    <a href="#signal" data-tab="signal">신호</a>
+    <a href="#collect" data-tab="collect">수집</a>
+  </nav>
+  <span id="conn"></span>
 </header>
 <main>
-  <div id="alert" class="wide" role="alert">
+  <div id="alert" role="alert">
     <div><strong>낙상 감지</strong><div id="alertMeta"></div></div>
     <button id="ack">확인</button>
   </div>
 
-  <section class="card" id="stateCard">
-    <h2>현재 상태</h2>
-    <p id="stateName">-</p>
-    <div id="stateMeta">수신기를 기다리는 중</div>
+  <!-- ① 상태: 보호자 · 시연 -->
+  <section class="tab" id="tab-status">
+    <div class="card" id="hero">
+      <svg id="figure" viewBox="0 0 160 160" aria-label="판정된 자세"></svg>
+      <div>
+        <p id="stateName">신호 없음</p>
+        <div id="stateMeta"></div>
+        <div id="rxDots"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>실시간 움직임</h2>
+      <canvas id="live"></canvas>
+      <div class="legend" id="liveLegend"></div>
+    </div>
   </section>
 
-  <section class="card">
-    <h2>판정 확률 (수신기 평균)</h2>
-    <div id="bars"><p class="empty-note">판정 전</p></div>
-    <div id="infer" class="axis"></div>
+  <!-- ② 신호: 점검 · 개발 -->
+  <section class="tab" id="tab-signal" hidden>
+    <div id="rxCards"></div>
+    <div class="tab two">
+      <div class="card">
+        <h2>수신기</h2>
+        <div class="scroll"><table>
+          <thead><tr><th>수신기</th><th>상태</th><th>수신/초</th><th>손실</th><th>RSSI</th><th>서브캐리어</th><th>판정</th></tr></thead>
+          <tbody id="rxBody"><tr><td colspan="7" class="empty-note">아직 없음</td></tr></tbody>
+        </table></div>
+      </div>
+      <div class="card">
+        <h2>판정 확률 (수신기 평균)</h2>
+        <div id="bars"><p class="empty-note">판정 전</p></div>
+        <div id="infer" class="axis"></div>
+      </div>
+      <div class="card wide">
+        <h2>기록</h2>
+        <ul id="events"><li class="empty-note">기록 없음</li></ul>
+      </div>
+    </div>
   </section>
 
-  <section class="card wide">
-    <h2>최근 상태 흐름</h2>
-    <canvas id="timeline"></canvas>
-    <div class="axis"><span id="tlStart"></span><span>지금</span></div>
-    <div class="legend" id="legend"></div>
-  </section>
-
-  <section class="card">
-    <h2>수신기</h2>
-    <div class="scroll"><table>
-      <thead><tr><th>수신기</th><th>상태</th><th>수신/초</th><th>손실</th><th>RSSI</th><th>판정</th></tr></thead>
-      <tbody id="rxBody"><tr><td colspan="6" class="empty-note">아직 없음</td></tr></tbody>
-    </table></div>
-  </section>
-
-  <section class="card">
-    <h2>기록</h2>
-    <ul id="events"><li class="empty-note">기록 없음</li></ul>
+  <!-- ③ 수집 -->
+  <section class="tab" id="tab-collect" hidden>
+    <div class="card" id="collectCard">
+      <h2>데이터 수집</h2>
+      <div id="colSetup">
+        <div class="sect">
+          <div class="sect-title">장비 확인</div>
+          <div class="setup2">
+          <div class="chips" id="colCheck"></div>
+          <figure class="layoutfig">
+            <figcaption>기본 배치도</figcaption>
+            <svg viewBox="0 0 340 250" role="img" aria-label="기본 배치도">
+              <rect x="6" y="6" width="328" height="238" fill="none" stroke="var(--text)" stroke-width="3"/>
+              <rect x="118" y="88" width="112" height="84" fill="color-mix(in srgb, var(--fall) 14%, transparent)" stroke="var(--fall)" stroke-dasharray="5 4"/>
+              <text x="174" y="112" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fall)">매트</text>
+              <g stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="6 5" opacity=".75">
+                <line x1="44" y1="130" x2="290" y2="52"/><line x1="44" y1="130" x2="290" y2="130"/><line x1="44" y1="130" x2="290" y2="208"/>
+              </g>
+              <rect x="18" y="114" width="28" height="32" fill="var(--text)"/>
+              <text x="32" y="168" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">공유기</text>
+              <text x="32" y="183" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text)">0.7~1m</text>
+              <g stroke="var(--muted)" stroke-width="1.2">
+                <line x1="32" y1="226" x2="280" y2="226"/><line x1="32" y1="220" x2="32" y2="232"/><line x1="280" y1="220" x2="280" y2="232"/>
+              </g>
+              <text x="156" y="221" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">2~5m</text>
+              <g font-weight="700" text-anchor="middle">
+                <circle cx="300" cy="52" r="14" fill="var(--accent)"/><text x="300" y="57" fill="#fff" font-size="14">A</text>
+                <text x="300" y="84" font-size="11" fill="var(--text)">1m</text>
+                <circle cx="300" cy="130" r="14" fill="var(--accent)"/><text x="300" y="135" fill="#fff" font-size="14">B</text>
+                <text x="300" y="162" font-size="11" fill="var(--text)">30~50cm</text>
+                <circle cx="300" cy="208" r="14" fill="var(--accent)"/><text x="300" y="213" fill="#fff" font-size="14">C</text>
+                <text x="300" y="238" font-size="11" fill="var(--text)">1m</text>
+              </g>
+            </svg>
+          </figure>
+          </div>
+        </div>
+        <div class="sect gated">
+          <div class="sect-title">기록 정보</div>
+          <div class="form2">
+            <label>수행자<input id="fSubject" placeholder="예: 승제"><small>걷고 넘어지는 사람</small></label>
+            <label>배치<input id="fLayout" value="L1"><small>기기를 옮기면 L2</small></label>
+            <label>세션 ID<input id="fSession" placeholder="S101"><small>자동으로 채워짐</small></label>
+            <label>밴드<select id="fBand"><option value="5g">5GHz</option><option value="2.4g">2.4GHz</option></select><small>공유기 주파수</small></label>
+          </div>
+          <div class="field-title">조건</div>
+          <div class="seg" id="condSeg">
+            <button type="button" data-v="base" class="on">기본</button><button type="button" data-v="dark">어두움</button>
+            <button type="button" data-v="obstacle">장애물</button><button type="button" data-v="wall">벽 너머</button>
+          </div>
+          <input type="hidden" id="fCond" value="base">
+        </div>
+        <div class="sect gated">
+          <div class="sect-title">동작 계획</div>
+          <div class="plancards" id="planCards"></div>
+          <div id="planPreview"></div>
+          <div id="planEditor" hidden>
+            <div id="planRows"></div>
+            <button type="button" class="btn small" id="planAdd">+ 단계 추가</button>
+          </div>
+          <input type="hidden" id="fPlan">
+          <label class="note">메모 (선택)<input id="fNote" placeholder="예: 매트 위치 변경"></label>
+        </div>
+        <button class="btn big" id="colStart">수집 시작</button>
+        <div class="row center">
+          <label><input type="checkbox" id="fVoice" checked> 음성 안내</label>
+        </div>
+      </div>
+      <div id="colRun" hidden>
+        <div class="runhead"><span id="colSession"></span><span id="colElapsed"></span></div>
+        <div id="guide">
+          <div class="gtag" id="gTag">지금 할 일</div>
+          <div id="gNow">-</div>
+          <div id="gDetail"></div>
+          <div id="gCount"></div>
+        </div>
+        <div id="gNext"></div>
+        <div class="progress"><div id="gBar"></div></div>
+        <div class="labels" id="colButtons"></div>
+        <div class="labelnote">기록 중인 라벨: <b id="colLabel">-</b> · 실제 동작과 다르면 위 버튼으로 고치세요 (키 1~4, 0)</div>
+        <div id="gSteps"></div>
+        <div id="colRx"></div>
+        <button class="btn stop big" id="colStop">종료 · 저장</button>
+      </div>
+      <div id="colError" class="warn"></div>
+    </div>
+    <div class="card">
+      <h2>최근 세션</h2>
+      <div id="colWhere"></div>
+      <ul id="colRecent"><li class="empty-note">없음</li></ul>
+    </div>
   </section>
 </main>
 <script>
@@ -106,93 +328,498 @@ const NAMES = { empty: "빈 방", moving: "움직임", still: "정지", fall: "�
 const ORDER = ["empty", "moving", "still", "fall"];
 const css = getComputedStyle(document.documentElement);
 const color = s => css.getPropertyValue("--" + (NAMES[s] ? s : "unknown")).trim();
-const name = s => s ? (NAMES[s] || s) : "알 수 없음";
+const name = s => s ? (NAMES[s] || s) : "신호 없음";
 const fmtT = t => { const m = Math.floor(t / 60), s = Math.floor(t % 60); return `${m}:${String(s).padStart(2, "0")}`; };
 const fmtDur = s => s < 60 ? `${Math.round(s)}초` : `${Math.floor(s / 60)}분 ${Math.round(s % 60)}초`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const $ = id => document.getElementById(id);
+let last = null;  // latest /api/state
 
-document.getElementById("legend").innerHTML = ORDER.map(s =>
-  `<span><span class="dot" style="background:${color(s)}"></span>${NAMES[s]}</span>`).join("") +
-  `<span><span class="dot" style="background:${color(null)}"></span>판정 없음</span>`;
+// ---------- tabs ----------
+let tab = "status";
+function applyTab() {
+  tab = ["status", "signal", "collect"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "status";
+  for (const t of ["status", "signal", "collect"]) $("tab-" + t).hidden = t !== tab;
+  for (const a of document.querySelectorAll("nav a")) a.classList.toggle("on", a.dataset.tab === tab);
+  if (last) render(last);
+  pollCsi();
+}
+window.addEventListener("hashchange", applyTab);
 
-document.getElementById("ack").onclick = () => fetch("/api/ack", { method: "POST" }).then(poll);
+// ---------- stick figure (shows the decided state; it does not track the body) ----------
+const POSES = {
+  stand: { head: [80, 30], lines: [[80, 42, 80, 92], [80, 55, 62, 80], [80, 55, 98, 80], [80, 92, 66, 140], [80, 92, 94, 140]] },
+  walkA: { head: [80, 30], lines: [[80, 42, 80, 92], [80, 55, 64, 76], [80, 55, 100, 72], [80, 92, 60, 138], [80, 92, 100, 136]] },
+  walkB: { head: [80, 30], lines: [[80, 42, 80, 92], [80, 55, 96, 76], [80, 55, 60, 72], [80, 92, 100, 138], [80, 92, 60, 136]] },
+  falling: { head: [118, 64], lines: [[110, 74, 74, 108], [96, 86, 112, 108], [96, 86, 120, 92], [74, 108, 44, 132], [74, 108, 54, 144]] },
+  lying: { head: [30, 134], lines: [[42, 136, 96, 138], [60, 137, 74, 120], [60, 137, 80, 146], [96, 138, 140, 130], [96, 138, 140, 146]] },
+};
+let figState = undefined, figPhase = 0, figTimer = null;
+function drawFigure(state) {
+  const svg = $("figure");
+  const floor = `<line x1="8" y1="152" x2="152" y2="152" stroke="var(--line)" stroke-width="4" stroke-linecap="round"/>`;
+  if (state === "empty") {
+    svg.innerHTML = floor + `<rect x="52" y="28" width="56" height="124" fill="none" stroke="var(--empty)"
+      stroke-width="4" stroke-dasharray="8 6"/><text x="80" y="96" text-anchor="middle" font-size="14" fill="var(--muted)">사람 없음</text>`;
+    return;
+  }
+  const pose = state === "fall" ? (figPhase === 0 ? POSES.falling : POSES.lying)
+             : state === "moving" ? (figPhase % 2 ? POSES.walkB : POSES.walkA) : POSES.stand;
+  const c = state ? color(state) : "var(--unknown)";
+  svg.innerHTML = floor + `<g class="body" stroke="${c}" opacity="${state ? 1 : 0.5}">` +
+    pose.lines.map(l => `<line x1="${l[0]}" y1="${l[1]}" x2="${l[2]}" y2="${l[3]}"/>`).join("") +
+    `<circle cx="${pose.head[0]}" cy="${pose.head[1]}" r="12" stroke="${c}" stroke-width="6"/></g>`;
+}
+function setFigure(state) {
+  if (state === figState) return;
+  figState = state; figPhase = 0;
+  clearInterval(figTimer); figTimer = null;
+  if (state === "moving") figTimer = setInterval(() => { figPhase++; drawFigure(figState); }, 380);
+  if (state === "fall") figTimer = setTimeout(() => { figPhase = 1; drawFigure(figState); }, 700);  // falls, then lies
+  drawFigure(state);
+}
 
-function renderState(d) {
-  const el = document.getElementById("stateName");
-  el.textContent = name(d.state);
+// ---------- status tab ----------
+const RX_COLORS = ["#2f7de1", "#e08a1e", "#8e5bd8", "#14a3a3", "#c2417f"];  // one line per receiver
+$("ack").onclick = () => fetch("/api/ack", { method: "POST" }).then(poll);
+
+function renderStatus(d) {
+  setFigure(d.state);
+  const el = $("stateName");
+  el.textContent = d.state ? name(d.state) : "신호 없음";
   el.style.color = d.state ? color(d.state) : "var(--muted)";
-  const n = d.receivers.filter(r => r.connected).length;
-  document.getElementById("stateMeta").textContent = d.state
-    ? `${fmtDur(d.since || 0)}째 · 수신기 ${n}대 기준`
-    : (n ? "판정 준비 중" : "연결된 수신기 없음");
+  $("stateMeta").textContent = d.state ? `${fmtDur(d.since || 0)}째` : "";
+  $("rxDots").innerHTML = d.receivers.length ? d.receivers.map(r =>
+    `<span style="--c:${r.connected ? "var(--ok)" : "var(--down)"}">rx${r.rx_id}${r.connected ? "" : " 끊김"}</span>`).join("")
+    : "";
 }
 
-function renderBars(d) {
-  const keys = ORDER.filter(k => k in d.probs).concat(Object.keys(d.probs).filter(k => !ORDER.includes(k)));
-  document.getElementById("bars").innerHTML = keys.length ? keys.map(k => {
-    const p = Math.round(d.probs[k] * 100);
-    return `<div class="bar"><span>${esc(name(k))}</span><div class="track"><div class="fill" style="width:${p}%;background:${color(k)}"></div></div><span class="pct">${p}%</span></div>`;
-  }).join("") : '<p class="empty-note">판정 전</p>';
-  document.getElementById("infer").textContent = d.infer_ms != null ? `판정 ${d.infer_ms}ms` : "";
-}
-
-function renderTimeline(d) {
-  const cv = document.getElementById("timeline");
-  const w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+// motion index of every receiver over the last 20 s, one line each (from /api/csi?img=0)
+function drawLive(rx) {
+  const cv = $("live"), w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (!w) return;
   cv.width = w * dpr; cv.height = h * dpr;
   const g = cv.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
-  const span = 300, start = d.now - span;
-  document.getElementById("tlStart").textContent = "5분 전";
-  const hs = d.history;
-  for (let i = 0; i < hs.length; i++) {
-    const a = Math.max(hs[i].t, start), b = i + 1 < hs.length ? hs[i + 1].t : d.now;
-    if (b <= start) continue;
-    g.fillStyle = color(hs[i].state);
-    g.fillRect((a - start) / span * w, 0, Math.max(1, (b - a) / span * w + 0.5), h);
+  const top = 0.3, pad = 6;  // same scale as the signal tab and csi_live.py
+  g.strokeStyle = css.getPropertyValue("--line"); g.lineWidth = 1;
+  for (const v of [0.1, 0.2]) {  // grid
+    const y = h - pad - v / top * (h - 2 * pad);
+    g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
   }
+  const ids = Object.keys(rx).sort((a, b) => a - b);
+  ids.forEach((id, k) => {
+    const r = rx[id];
+    g.strokeStyle = RX_COLORS[k % RX_COLORS.length]; g.lineWidth = 2; g.beginPath();
+    let pen = false;
+    r.motion.forEach((m, i) => {
+      if (m == null) { pen = false; return; }
+      const x = i / (r.rows - 1) * w, y = h - pad - Math.min(m / top, 1) * (h - 2 * pad);
+      pen ? g.lineTo(x, y) : g.moveTo(x, y); pen = true;
+    });
+    g.stroke();
+  });
+  $("liveLegend").innerHTML = ids.map((id, k) =>
+    `<span><span class="dot" style="background:${RX_COLORS[k % RX_COLORS.length]}"></span>rx${id}</span>`).join("");
 }
 
-function renderReceivers(d) {
-  const body = document.getElementById("rxBody");
-  if (!d.receivers.length) { body.innerHTML = '<tr><td colspan="6" class="empty-note">아직 없음</td></tr>'; return; }
-  body.innerHTML = d.receivers.map(r => {
+function renderAlert(d) {
+  $("alert").classList.toggle("on", !!d.alert);
+  if (d.alert) $("alertMeta").textContent = `${fmtT(d.alert.t)}에 감지 · 확인을 누르면 사라집니다`;
+}
+
+// ---------- signal tab ----------
+function renderSignalStats(d) {
+  $("rxBody").innerHTML = d.receivers.length ? d.receivers.map(r => {
     const st = r.connected ? `<span class="pill" style="background:var(--ok)">연결</span>`
                            : `<span class="pill" style="background:var(--down)">끊김 ${Math.round(r.last_seen_s)}초</span>`;
     const lab = r.label ? `<span style="color:${color(r.label)}">${esc(name(r.label))}</span>`
                         : `<span class="empty-note">${esc(r.note === "gap" ? "빈 구간" : r.note === "warming up" ? "준비 중" : "-")}</span>`;
     return `<tr><td>rx${r.rx_id}</td><td>${st}</td><td class="num">${r.rate}</td><td class="num">${r.lost}</td>` +
-           `<td class="num">${r.rssi ?? "-"}</td><td>${lab}</td></tr>`;
-  }).join("");
-}
-
-function renderEvents(d) {
-  const ul = document.getElementById("events");
-  ul.innerHTML = d.events.length ? d.events.map(e =>
+           `<td class="num">${r.rssi ?? "-"}</td><td class="num">${r.n_sub ?? "-"}</td><td>${lab}</td></tr>`;
+  }).join("") : '<tr><td colspan="7" class="empty-note">아직 없음</td></tr>';
+  const keys = ORDER.filter(k => k in d.probs).concat(Object.keys(d.probs).filter(k => !ORDER.includes(k)));
+  $("bars").innerHTML = keys.length ? keys.map(k => {
+    const p = Math.round(d.probs[k] * 100);
+    return `<div class="bar"><span>${esc(name(k))}</span><div class="track"><div class="fill" style="width:${p}%;background:${color(k)}"></div></div><span class="pct">${p}%</span></div>`;
+  }).join("") : '<p class="empty-note">판정 전</p>';
+  $("infer").textContent = d.infer_ms != null ? `판정 ${d.infer_ms}ms` : "";
+  $("events").innerHTML = d.events.length ? d.events.map(e =>
     `<li class="${e.kind}"><time>${fmtT(e.t)}</time><span>${esc(e.kind === "state" ? "상태: " + name(e.state) : e.text)}</span></li>`
   ).join("") : '<li class="empty-note">기록 없음</li>';
 }
 
-function renderAlert(d) {
-  const box = document.getElementById("alert");
-  box.classList.toggle("on", !!d.alert);
-  if (d.alert) document.getElementById("alertMeta").textContent = `${fmtT(d.alert.t)}에 감지 · 확인을 누르면 사라집니다`;
+// viridis-like colour map for 1..255 (0 = no data)
+const STOPS = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]];
+const LUT = Array.from({ length: 256 }, (_, v) => {
+  if (v === 0) return [0, 0, 0, 0];
+  const x = (v - 1) / 254 * (STOPS.length - 1), i = Math.min(Math.floor(x), STOPS.length - 2), f = x - i;
+  return [...STOPS[i].map((c, k) => Math.round(c + (STOPS[i + 1][k] - c) * f)), 255];
+});
+
+function drawHeat(cv, r) {
+  const bytes = Uint8Array.from(atob(r.img), c => c.charCodeAt(0));
+  cv.width = r.rows; cv.height = r.cols;  // x = time, y = subcarrier group (low at the bottom)
+  const g = cv.getContext("2d"), im = g.createImageData(r.rows, r.cols);
+  for (let t = 0; t < r.rows; t++) for (let s = 0; s < r.cols; s++) {
+    const c = LUT[bytes[t * r.cols + s]], p = ((r.cols - 1 - s) * r.rows + t) * 4;
+    im.data[p] = c[0]; im.data[p + 1] = c[1]; im.data[p + 2] = c[2]; im.data[p + 3] = c[3];
+  }
+  g.putImageData(im, 0, 0);
 }
 
+function drawMotion(cv, r) {
+  const w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (!w) return;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const g = cv.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
+  const top = 0.3;  // same scale as csi_live.py
+  g.strokeStyle = color("moving"); g.lineWidth = 1.5; g.beginPath();
+  let pen = false;
+  r.motion.forEach((m, i) => {
+    if (m == null) { pen = false; return; }
+    const x = i / (r.rows - 1) * w, y = h - Math.min(m / top, 1) * h;
+    pen ? g.lineTo(x, y) : g.moveTo(x, y); pen = true;
+  });
+  g.stroke();
+}
+
+async function pollCsi() {
+  if (tab === "status") {
+    try { drawLive((await (await fetch("/api/csi?seconds=20&img=0", { cache: "no-store" })).json()).rx); } catch (e) {}
+    return;
+  }
+  if (tab !== "signal") return;
+  try {
+    const d = await (await fetch("/api/csi", { cache: "no-store" })).json();
+    const ids = Object.keys(d.rx).sort((a, b) => a - b);
+    const box = $("rxCards");
+    if (!ids.length) { box.innerHTML = ""; box.dataset.ids = ""; return; }
+    if (box.dataset.ids !== ids.join(",")) {  // receivers appeared: rebuild the cards
+      box.dataset.ids = ids.join(",");
+      box.innerHTML = ids.map(id => `<div class="card rxcard"><h3>rx${id}</h3><div class="meta" id="m${id}"></div>
+        <canvas class="heat" id="h${id}"></canvas><canvas class="motion" id="v${id}"></canvas>
+        <div class="axis"><span>10초 전</span><span>움직임 지수 (0 ~ 0.3)</span><span>지금</span></div></div>`).join("");
+    }
+    for (const id of ids) {
+      const r = d.rx[id], st = last && last.receivers.find(x => String(x.rx_id) === id);
+      $("m" + id).textContent = `${st ? st.rate : "-"}/s · 손실 ${st ? st.lost : "-"} · RSSI ${st?.rssi ?? "-"} · 서브캐리어 ${r.n_sub}`;
+      drawHeat($("h" + id), r); drawMotion($("v" + id), r);
+    }
+  } catch (e) { /* the state poll reports a lost server */ }
+}
+setInterval(pollCsi, 500);
+
+// ---------- collect tab ----------
+const PLANS = {  // each starts with time to leave the room / get ready (none = not used for training); std · daily · all below
+  fall: Array(5).fill("none:10,moving:5,fall:3,still:7").join(","),
+  test: "none:5,empty:10,moving:10,still:10",
+  "": "",
+};
+
+// What to do for one plan step, in words a subject can follow. Context matters: a short walk before a fall
+// means "walk to the mat", the still after a fall means "stay lying", a long still is sit -> stand -> lie.
+function guideFor(items, i, inStep) {
+  const it = items[i], prev = items[i - 1]?.label, next = items[i + 1]?.label;
+  switch (it.label) {
+    case "empty":
+      return { now: "방을 비워 두세요", detail: "수행자 · 진행자 모두 방 밖에서 기다립니다" };
+    case null:
+      if (next === "empty") return { now: "모두 방 밖으로 나가세요", detail: "문 밖에서 다음 안내를 기다립니다 (기록 안 함)" };
+      if (prev === "empty") return { now: "방에 들어와 자리를 잡으세요", detail: "다음은 움직이기입니다 (기록 안 함)" };
+      if (next === "moving" && items[i + 2]?.label === "fall")
+        return { now: "일어나서 출발 위치로 가세요", detail: "매트에서 몇 걸음 떨어진 곳 (기록 안 함)" };
+      return { now: "잠시 대기", detail: "기록 안 함 · 다음 안내를 기다리세요" };
+    case "moving":
+      if (next === "fall" && prev === "still")  // was lying on the mat (end of the still block or after a fall)
+        return { now: "일어나서 매트 쪽으로 다시 걸어가세요", detail: "몇 걸음 물러났다가 매트로 · 곧 넘어집니다" };
+      if (next === "fall") return { now: "매트 쪽으로 걸어가세요", detail: "곧 넘어집니다 · 매트 앞에서 멈추지 마세요" };
+      if (it.seconds >= 20) return { now: "방 안을 자유롭게 걸어 다니세요", detail: "걷기 · 물건 집기 · 팔 움직이기" };
+      return { now: "움직이세요", detail: "걷거나 팔을 움직이세요" };
+    case "still":
+      if (prev === "fall") return { now: "넘어진 채로 가만히 누워 있으세요", detail: "일어나지 마세요 · 숨쉬기는 괜찮습니다" };
+      return { now: "가만히 있으세요", detail: "움직이지 마세요 · 숨쉬기는 괜찮습니다" };
+    case "fall":
+      return { now: "지금 매트 위로 넘어지세요!", detail: "무너지듯 · 손으로 짚고 · 머리 조심", urgent: true };
+  }
+  return { now: name(it.label), detail: "" };
+}
+
+let spokenKey = null, countedStep = null, countTimers = [];
+function speak(text) {
+  if (!$("fVoice").checked || !window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text); u.lang = "ko-KR"; u.rate = 1.05;
+  speechSynthesis.speak(u);
+}
+const COND = { base: "기본", dark: "어두움", obstacle: "장애물", wall: "벽 너머" };
+let collecting = false, lastStep = null, lastCount = null, audio = null, suggested = false;
+
+// The plan is kept as "label:seconds,..." for the server, but shown as a numbered list of instructions,
+// and "직접 입력" edits it step by step instead of as text.
+const STEP_KINDS = [[null, "대기 (기록 안 함)"], ["empty", "빈 방"], ["moving", "움직임"], ["still", "정지"], ["fall", "낙상"]];
+let planItems = [];
+const parsePlan = t => t ? t.split(",").map(p => { const [l, s] = p.split(":"); return { label: l === "none" ? null : l, seconds: +s }; }) : [];
+const planText = items => items.map(s => `${s.label ?? "none"}:${s.seconds}`).join(",");
+
+// Plan preview: short colored chips, a repeated block shown once with "× n".
+function shortName(items, i) {
+  const own = STEP_TEXT[planText(items)]?.[i];
+  if (own) return own[0];
+  const s = items[i], prev = items[i - 1]?.label, next = items[i + 1]?.label;
+  if (!s.label) return i === 0 || next === "empty" ? "나가기" : "준비";
+  if (s.label === "empty") return "빈 방";
+  if (s.label === "moving") return next === "fall" ? "매트로 이동" : "움직이기";
+  if (s.label === "fall") return "넘어지기";
+  return prev === "fall" ? "누워 있기" : "가만히";
+}
+
+function groupSteps(items) {  // [{start, k, n}]: k steps repeated n times
+  const key = items.map((s, i) => `${s.label}:${s.seconds}:${shortName(items, i)}`);  // same step = same name too
+  const out = [];
+  for (let i = 0; i < items.length;) {
+    let best = { k: 1, n: 1 };
+    for (let k = 1; k <= 24; k++) {  // a whole all-in-one round is 17 steps
+      let n = 1;
+      while (i + (n + 1) * k <= items.length && key.slice(i, i + k).every((x, j) => x === key[i + n * k + j])) n++;
+      if (n > 1 && n * k > best.n * best.k) best = { k, n };
+    }
+    out.push({ start: i, ...best });
+    i += best.k * best.n;
+  }
+  return out;
+}
+
+function showPlan() {
+  $("fPlan").value = planText(planItems);
+  if (!planItems.length) { $("planPreview").innerHTML = '<span class="empty-note">계획 없음 · 라벨 버튼으로 기록</span>'; return; }
+  const chip = i => { const s = planItems[i];
+    return `<span class="pchip" style="--c:${s.label ? color(s.label) : "var(--muted)"}">${esc(shortName(planItems, i))}<b>${s.seconds}초</b></span>`; };
+  const total = planItems.reduce((a, s) => a + s.seconds, 0);
+  $("planPreview").innerHTML = groupSteps(planItems).map(g => {
+    const chips = Array.from({ length: g.k }, (_, j) => chip(g.start + j)).join("");
+    return g.n > 1 ? `<span class="prep">${chips}<span class="times">× ${g.n}</span></span>` : chips;
+  }).join('<span class="arr">→</span>') + `<span id="planTotal">총 ${fmtDur(total)}</span>`;
+}
+
+function editRows() {
+  $("planRows").innerHTML = planItems.map((s, i) =>
+    `<div class="planrow" data-i="${i}"><span>${i + 1}</span>
+      <select>${STEP_KINDS.map(([v, t]) => `<option value="${v ?? ""}"${(s.label ?? "") === (v ?? "") ? " selected" : ""}>${t}</option>`).join("")}</select>
+      <input type="number" min="1" max="600" value="${s.seconds}" aria-label="초">
+      <button type="button" title="삭제">✕</button></div>`).join("");
+}
+$("planRows").addEventListener("input", e => {
+  const row = e.target.closest(".planrow"); if (!row) return;
+  const s = planItems[+row.dataset.i];
+  if (e.target.tagName === "SELECT") s.label = e.target.value || null;
+  else s.seconds = Math.max(1, Math.min(600, Math.round(+e.target.value) || 1));
+  showPlan();
+});
+$("planRows").addEventListener("click", e => {
+  const row = e.target.closest(".planrow");
+  if (row && e.target.tagName === "BUTTON") { planItems.splice(+row.dataset.i, 1); editRows(); showPlan(); }
+});
+$("planAdd").onclick = () => { planItems.push({ label: "moving", seconds: 10 }); editRows(); showPlan(); };
+
+// Presets whose steps carry their own instruction: [label, seconds, chip name, instruction, detail].
+// Posture changes (sit, stand, lie down slowly, get up) are `moving` and only holding a posture is `still`
+// (data/PROTOCOL.md 1), so lying down on purpose is a non-fall example the model must tell from a fall.
+const BASE_ROUND = [
+  [null, 15, "나가기", "방 밖으로 나가서 문을 닫으세요", "다른 방에서 기다립니다 · 방 안에 아무도 없어야 합니다"],
+  ["empty", 30, "빈 방", "방을 비워 두세요", "문은 닫은 채로 · 방문 앞에도 서 있지 마세요"],
+  [null, 10, "들어오기", "들어와서 문을 닫으세요", "기록 안 함 · 문은 매번 닫아 둡니다"],
+  ["moving", 30, "걷기", "방 안을 자유롭게 걸어 다니세요", "매트 주변도 지나가세요"],
+  ["moving", 3, "앉기", "의자에 앉으세요", ""],
+  ["still", 10, "앉아 있기", "앉은 채로 가만히 있으세요", "숨쉬기는 괜찮습니다"],
+  ["moving", 3, "일어서기", "일어서세요", ""],
+  ["still", 10, "서 있기", "선 채로 가만히 있으세요", "숨쉬기는 괜찮습니다"],
+  ["moving", 4, "천천히 눕기", "매트에 천천히 누우세요", "넘어지지 말고 손으로 짚으며 천천히"],
+  ["still", 10, "누워 있기", "누운 채로 가만히 있으세요", "숨쉬기는 괜찮습니다"],
+  ["moving", 4, "일어나기", "일어나서 매트에서 몇 걸음 떨어지세요", ""],
+];
+const FALL_CYCLE = [["moving", 5], ["fall", 3], ["still", 7]];  // texts from guideFor (countdown before the fall)
+const STEP_TEXT = {};  // plan text -> per step [chip name, instruction, detail] or null
+function definePlan(key, steps) {
+  PLANS[key] = planText(steps.map(([label, seconds]) => ({ label, seconds })));
+  STEP_TEXT[PLANS[key]] = steps.map(st => st[2] ? st.slice(2) : null);
+}
+const rep = (steps, n) => Array(n).fill(steps).flat();
+// all-in-one: the same round 3 times, so the SVM trains on 2 rounds and tests on the third
+// (each round starts with 빈 방; pi/models/feature/svm.py splits rounds there)
+definePlan("all", rep([...BASE_ROUND, ...rep(FALL_CYCLE, 2)], 3));
+definePlan("std", [...BASE_ROUND, ...rep(FALL_CYCLE, 3)]);
+definePlan("daily", BASE_ROUND);  // no falls: false alarms per condition
+function stepGuide(items, i, inStep) {
+  const t = STEP_TEXT[planText(items)]?.[i];
+  return t ? { now: t[1], detail: t[2] } : guideFor(items, i, inStep);
+}
+const PLAN_CARDS = [["all", "종합", "전부 3번 반복 · 낙상 6회"], ["std", "표준", "빈 방 · 움직임 · 정지 · 낙상 3회"], ["daily", "일상만", "빈 방 · 움직임 · 정지"],
+  ["fall", "낙상만", "낙상 5회"], ["test", "시험", "장비 확인용"], ["custom", "직접 만들기", "단계를 골라서"],
+  ["", "자유", "계획 없이 버튼으로"]];
+let planSel = "all";
+$("planCards").innerHTML = PLAN_CARDS.map(([v, t, sub]) => {
+  const sec = parsePlan(PLANS[v] || "").reduce((a, s) => a + s.seconds, 0);
+  return `<button type="button" data-v="${v}">${t}${sec ? `<b>약 ${fmtDur(sec)}</b>` : ""}<small>${sub}</small></button>`;
+}).join("");
+$("planCards").onclick = e => { const b = e.target.closest("button"); if (b) { planSel = b.dataset.v; setPlan(); } };
+$("condSeg").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  $("fCond").value = b.dataset.v;
+  for (const x of $("condSeg").children) x.classList.toggle("on", x === b);
+};
+
+function setPlan() {
+  const custom = planSel === "custom";
+  if (!custom) planItems = parsePlan(PLANS[planSel]);  // custom starts from whatever was selected before
+  for (const b of $("planCards").children) b.classList.toggle("on", b.dataset.v === planSel);
+  $("planEditor").hidden = !custom;
+  if (custom) editRows();
+  showPlan();
+}
+setPlan();
+
+function beep(freq = 880, ms = 120) {
+  if (!audio || !$("fVoice").checked) return;
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.frequency.value = freq; g.gain.value = 0.15; o.connect(g); g.connect(audio.destination);
+  o.start(); o.stop(audio.currentTime + ms / 1000);
+}
+
+async function post(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" },
+                               body: JSON.stringify(body || {}) });
+  const d = await r.json().catch(() => ({}));
+  $("colError").textContent = r.ok ? "" : (d.error || `오류 ${r.status}`);
+  if (r.ok) poll();
+  return r.ok ? d : null;
+}
+
+$("colStart").onclick = () => {
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();  // needs a user gesture
+  post("/api/collect/start", { session: $("fSession").value.trim(), subject: $("fSubject").value.trim(),
+    layout: $("fLayout").value.trim(), band: $("fBand").value, condition: $("fCond").value,
+    note: $("fNote").value.trim(), plan: $("fPlan").value.trim() });
+};
+$("colStop").onclick = () => post("/api/collect/stop");
+const setLabel = label => post("/api/collect/label", { label });
+
+$("colButtons").innerHTML = ORDER.map((s, i) =>
+  `<button data-l="${s}" style="background:${color(s)}">${NAMES[s]}<small>${i + 1}</small></button>`).join("") +
+  `<button data-l="" style="background:${color(null)}">라벨 없음<small>0</small></button>`;
+$("colButtons").onclick = e => { const b = e.target.closest("button"); if (b) setLabel(b.dataset.l || null); };
+
+document.addEventListener("keydown", e => {
+  if (!collecting || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  const map = { "1": "empty", "2": "moving", "3": "still", "4": "fall", "0": null, " ": null };
+  if (e.key in map) { e.preventDefault(); setLabel(map[e.key]); }
+});
+
+function renderCollect(d) {
+  const c = d.collect;
+  if (!c) { $("collectCard").innerHTML = '<p class="empty-note">이 대시보드는 수집 기능 없이 실행됐습니다</p>'; return; }
+  collecting = c.recording;
+  $("colSetup").hidden = c.recording; $("colRun").hidden = !c.recording;
+  const where = $("colWhere");
+  where.textContent = c.synced ? `Drive 자동 저장 · ${c.root}` : `Drive 폴더가 아님 · 이 PC에만 저장 · ${c.root}`;
+  where.className = c.synced ? "" : "bad";
+  $("colRecent").innerHTML = (c.recent || []).length ? c.recent.map(s =>
+    `<li>${esc(s.session)} · ${esc(COND[s.condition] || s.condition || "")} · ${s.duration_s}초 · 패킷 ${s.packets} · ` +
+    `수신기 ${esc(s.receivers.join(","))} · ${esc(s.labels.map(name).join("/"))}</li>`).join("")
+    : '<li class="empty-note">없음</li>';
+  if (!c.recording) {
+    // suggest the next free ID once, and again whenever the typed ID has just been used (saved from any device)
+    const used = (c.recent || []).some(s => s.session === $("fSession").value.trim());
+    if ((!suggested || used) && c.next_session) { $("fSession").value = c.next_session; suggested = true; }
+    const on = d.receivers.filter(r => r.connected), lossy = on.filter(r => r.lost > 0);
+    // usable frames/s: beamformed frames are dropped (pi/ingest/esp.py), so a good link can show ~50/s
+    const fast = on.length && on.every(r => r.rate >= 40);
+    const ready = on.length >= 3 && fast;  // loss is cumulative since start, so it only shows, never blocks
+    $("colSetup").classList.toggle("locked", !ready);
+    $("colStart").disabled = !ready;
+    $("colStart").textContent = ready ? "수집 시작" : "장비 확인 필요";
+    $("colCheck").innerHTML =
+      `<span class="chip ${on.length >= 3 ? "ok" : "bad"}">수신기 ${on.length}/3</span>` +
+      `<span class="chip ${fast ? "ok" : "bad"}">속도 ${on.length ? Math.round(Math.min(...on.map(r => r.rate))) + "/s" : "-"}</span>` +
+      `<span class="chip ${lossy.length ? "bad" : "ok"}">손실 ${lossy.length ? lossy.reduce((a, r) => a + r.lost, 0) : 0}</span>`;
+    countTimers.forEach(clearTimeout); countTimers = [];
+    lastStep = lastCount = spokenKey = countedStep = null;
+    return;
+  }
+  $("colSession").textContent = `${c.session} · ${c.subject} · ${COND[c.condition] || c.condition}`;
+  $("colElapsed").textContent = `경과 ${fmtT(c.elapsed_s)}`;
+  const lab = $("colLabel"); lab.textContent = c.label ? name(c.label) : "라벨 없음";
+  lab.style.color = c.label ? color(c.label) : "var(--muted)";
+  for (const b of $("colButtons").children) b.classList.toggle("on", (b.dataset.l || null) === (c.label ?? null));
+  $("colRx").textContent = c.receivers.length ? c.receivers.map(r =>
+    `rx${r.rx_id} ${r.connected ? "" : "끊김 "}${r.frames}프레임 손실 ${r.lost}`).join(" · ") + ` · 패킷 ${c.packets}`
+    : "아직 받은 패킷 없음";
+  renderGuide(c.plan);
+}
+
+function renderGuide(p) {
+  const guide = $("guide");
+  if (!p || p.done) {
+    const msg = p ? ["계획 끝", "종료 · 저장을 눌러 주세요", "계획 끝"] : ["계획 없음", "동작을 하면서 아래 버튼으로 라벨을 누르세요", "계획 없음"];
+    guide.style.setProperty("--gc", "var(--muted)"); guide.classList.remove("urgent");
+    $("gTag").textContent = msg[0]; $("gNow").textContent = msg[1]; $("gDetail").textContent = ""; $("gCount").textContent = "";
+    $("gNext").textContent = ""; $("gBar").style.width = p ? "100%" : "0";
+    if (p && spokenKey !== "done") { speak("계획 끝. 종료 저장을 눌러 주세요"); spokenKey = "done"; }
+    if (!p) $("gSteps").innerHTML = "";
+    return;
+  }
+  const i = p.step - 1, g = stepGuide(p.items, i, p.in_step_s), left = Math.ceil(p.left_s);
+  guide.style.setProperty("--gc", p.label ? color(p.label) : "var(--muted)");
+  guide.classList.toggle("urgent", !!g.urgent);
+  $("gTag").textContent = `지금 할 일 · ${p.step}/${p.steps}단계`;
+  $("gNow").textContent = g.now; $("gDetail").textContent = g.detail; $("gCount").textContent = `${left}초`;
+
+  const nxt = p.items[i + 1] ? stepGuide(p.items, i + 1, 0) : null;
+  $("gNext").textContent = nxt ? (left <= 3 ? `${left}초 뒤 → ${nxt.now}` : `다음: ${nxt.now}`) : "다음: 계획 끝";
+  $("gNext").classList.toggle("soon", left <= 3 && !!nxt);
+  const done = p.items.slice(0, i).reduce((a, s) => a + s.seconds, 0) + p.in_step_s;
+  $("gBar").style.width = `${Math.min(100, done / p.total_s * 100)}%`;
+  $("gSteps").innerHTML = p.items.map((s, k) =>
+    `<span class="${k < i ? "done" : k === i ? "now" : ""}" style="${k === i ? `background:${s.label ? color(s.label) : "var(--muted)"}` : ""}">` +
+    `${s.label ? name(s.label) : "대기"} ${s.seconds}초</span>`).join("");
+
+  // voice reads each new instruction; before a fall, beep 3-2-1 and a long beep exactly at the fall
+  // (scheduled from the remaining time when the countdown begins, not polled, so it lands on the label boundary)
+  if (left >= 1 && left <= 3 && p.items[i + 1]?.label === "fall" && countedStep !== p.step + 1) {
+    countedStep = p.step + 1;
+    countTimers = [3, 2, 1, 0].map(k => setTimeout(() => k ? beep(880, 120) : beep(1320, 450), p.left_s * 1000 - k * 1000));
+  }
+  lastStep = p.step; lastCount = left;
+  const key = `${p.step}:${g.key ?? ""}`;
+  if (key !== spokenKey) {
+    // short voice line before a fall, so the 3-2-1 countdown doesn't cut it off
+    const say = p.label === "fall" ? "시작!" : p.items[i + 1]?.label === "fall" ? "매트로 이동" : g.now;
+    if (!(p.label === "fall" && countedStep === p.step)) speak(say);  // the long beep is the fall cue
+    spokenKey = key;
+  }
+}
+
+// ---------- polling ----------
+function render(d) {
+  renderAlert(d);
+  if (tab === "status") renderStatus(d);
+  if (tab === "signal") renderSignalStats(d);
+  renderCollect(d);  // also tracks `collecting` for the poll rate and keys
+}
 let busy = false;
 async function poll() {
   if (busy) return; busy = true;
-  const conn = document.getElementById("conn");
+  const conn = $("conn");
   try {
-    const r = await fetch("/api/state", { cache: "no-store" });
-    const d = await r.json();
-    renderAlert(d); renderState(d); renderBars(d); renderTimeline(d); renderReceivers(d); renderEvents(d);
-    conn.textContent = `실행 ${fmtT(d.now)}`; conn.className = "";
+    last = await (await fetch("/api/state", { cache: "no-store" })).json();
+    render(last);
+    conn.textContent = ""; conn.className = "";  // only shown when the server is unreachable
   } catch (e) {
     conn.textContent = "서버 연결 끊김"; conn.className = "bad";
   } finally { busy = false; }
 }
-poll(); setInterval(poll, 1000);
-window.addEventListener("resize", poll);
+applyTab();
+(function loop() { poll(); setTimeout(loop, collecting ? 300 : 1000); })();  // faster while recording for the countdown
+window.addEventListener("resize", () => last && render(last));
 </script>
 </body>
 </html>

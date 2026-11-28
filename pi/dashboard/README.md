@@ -7,24 +7,59 @@
 | `server.py` | 실시간 판정 + HTTP 서버(표준 라이브러리만, Pi에서 그대로 실행) |
 | `state.py` | 화면에 보여줄 상태 · 기록 · 수신기 통계, 낙상 알림과 재알림 방지(`AlertManager`) |
 | `static/index.html` | 화면 (외부 라이브러리 없음, 1초마다 `/api/state` 조회, 휴대폰 화면 대응, 다크 모드) |
+| `csi_preview.py` | 신호 탭용: 수신기별 최근 10초 진폭을 시간 · 서브캐리어로 묶어 작게 보냄 |
+| `collect.py` | 화면에서 학습 데이터 수집 (`CollectController`). `pi.collect.record.Recorder`를 그대로 감싸서 CLI 수집과 같은 파일을 만든다 |
 
 ## 실행
 ```
 python -m pi.models.deep.train          # 모델이 없으면 먼저 (약 1분)
-python -m pi.dashboard                  # http://<PC 또는 Pi IP>:8000
+python -m pi.dashboard                  # http://<PC 또는 Pi IP>:8000  (상태 · 신호 · 수집 탭)
 python -m pi.sim.fake_esp --wifall data/raw/wifall/WiFall --rx 1 2 3 --gap 0 --loop   # 하드웨어 없이 시험
 ```
 같은 공유기에 연결된 휴대폰 브라우저에서도 열 수 있다 (Windows는 TCP 8000 방화벽 허용 필요).
 
-## 화면
-- 낙상 알림 배너 (확인 누르면 사라짐) · 현재 상태와 지속 시간 · 판정 확률(수신기 평균)
-- 최근 5분 상태 흐름 · 수신기별 연결 · 수신 속도 · 손실 · RSSI · 판정 · 기록(상태 변화, 연결/끊김, 알림)
+## 화면 (탭 3개, 주소 끝 `#status` · `#signal` · `#collect`)
+낙상 알림 배너(확인 누르면 사라짐)는 모든 탭 위에 뜬다.
+
+| 탭 | 누가 | 내용 |
+|---|---|---|
+| **상태** | 보호자 · 시연 | 판정된 상태를 그린 졸라맨(빈 방 · 서 있음 · 걷기 · 쓰러짐 → 누움) · 상태와 지속 시간 · 수신기 연결 점 · **실시간 움직임 그래프**(최근 20초, 수신기별 선, 0.5초마다 갱신). 졸라맨은 **판정 결과를 그림으로 표시**한 것이고 실제 자세를 추적하지 않는다 |
+| **신호** | 점검 · 개발 | 수신기마다 최근 10초 진폭 히트맵(시간 × 서브캐리어 묶음) + 움직임 지수(0 ~ 0.3, `csi_live.py`와 같은 식) · 수신기 표(속도 · 손실 · RSSI · 서브캐리어 수 · 판정) · 판정 확률 · 기록 |
+| **수집** | 수집 진행자 · 휴대폰 든 수행자 | 시작 전 점검(3대 연결 · 속도 · 손실) · 수집 폼 · 녹화 중 큰 라벨 버튼 · 최근 세션 |
+
+신호 탭은 대시보드가 UDP 5005를 잡은 채로 신호를 보여 주므로, 대시보드를 켠 동안 `csi_live.py --udp`를 따로 켤 필요가 없다 (둘은 같은 포트라 동시에 못 켠다).
+
+## 데이터 수집 (수집 탭)
+
+대시보드를 켠 채로 수집한다. 수신 소켓은 판정과 같은 것을 쓰므로 `pi.collect.record`를 따로 켜지 않는다.
+
+1. 시작 전 점검에서 3대 연결 · 수신 속도 · 손실이 모두 초록인지 확인
+2. 세션 ID(다음 번호가 미리 채워짐) · 수행자 · 배치 · 밴드 · **조건** · 계획을 고르고 `수집 시작`
+   - 조건: 기본 · 어두움 · 장애물 · 벽 너머 (`data/PROTOCOL.md` 7절). `meta.json`의 `condition`과 `sessions.csv` 메모 앞 `[dark]` 등으로 남는다
+   - 계획: 표준 5분 · 낙상 5회 · 짧은 시험 30초 · 없음(버튼으로만) · 직접 입력
+3. **녹화 중 화면이 "지금 할 일"을 크게 보여 준다** (예: "모두 방 밖으로 나가세요" → "방 안을 자유롭게 움직이세요" → "의자에 앉아 가만히" → "매트 쪽으로 걸어가세요" → "지금 매트 위로 넘어지세요!" → "넘어진 채로 누워 있으세요"). 남은 초, 다음 할 일, 전체 진행 막대, 단계 목록이 함께 나오고, **음성 안내**가 새 할 일을 읽어 주고, 넘어지기 직전에는 삐 · 삐 · 삐 → 넘어지는 순간 긴 삐가 난다(라벨 경계에 맞춰 예약). 체크박스 하나로 끈다. 라벨은 계획대로 자동으로 바뀐다
+4. 언제든 큰 라벨 버튼이나 키보드 `1`~`4` · `0`/스페이스로 덮어쓴다
+5. `종료 · 저장` → Drive 팀 폴더 `X:\내 드라이브\csi-guard-data\sessions\<ID>\`에 저장, 같은 폴더 `sessions.csv`에 한 줄 (Drive가 없으면 `data/raw/sessions/`, 화면에 빨갛게 표시). 대시보드를 끄면 녹화 중인 세션은 저장하고 끝낸다
+
+**휴대폰으로 혼자 수집:** 같은 공유기에서 `http://<PC IP>:8000/#collect`를 열면 수집 탭이 열린다. 수행자가 휴대폰을 들고 라벨을 누르거나 소리 안내만 들으면 된다. Windows는 관리자 PowerShell에서 한 번:
+
+```powershell
+New-NetFirewallRule -DisplayName "csi-guard dashboard 8000" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Private,Public
+```
+
+Drive 폴더는 `X:\내 드라이브\csi-guard-data`(또는 `My Drive`)를 자동으로 찾는다. 다른 위치면 환경 변수 `CSI_GUARD_DATA`, 한 번만 바꾸려면 `--sessions-root` · `--sessions-csv`.
 
 ## API
 | 경로 | 내용 |
 |---|---|
-| `GET /api/state` | 현재 스냅샷(JSON) |
+| `GET /api/state` | 현재 스냅샷(JSON). 수집 상태는 `collect` |
+| `GET /api/csi` | 수신기별 최근 진폭(20Hz · 서브캐리어 최대 48묶음, base64 바이트)과 움직임 지수. `?seconds=2~30`(기본 10), `?img=0`이면 움직임 지수만. 신호 탭(10초)과 상태 탭(20초, `img=0`)이 0.5초마다 읽는다 |
 | `POST /api/ack` | 낙상 알림 확인 |
+| `POST /api/collect/start` | `{session, subject, layout, band, condition, note, plan}` → 수집 시작. 잘못된 입력 400, 이미 수집 중이거나 같은 세션 폴더가 있으면 409 |
+| `POST /api/collect/label` | `{"label": "empty" \| "moving" \| "still" \| "fall" \| null}` |
+| `POST /api/collect/stop` | 저장하고 결과(길이 · 패킷 수 · 수신기 · 라벨 · 경로) 반환 |
+
+세션 ID는 폴더 이름이 되므로 영문 · 숫자 · `-` · `_` 32자 이내만 받는다.
 
 ## 알림
 - 확정 상태가 낙상이 되면 알림 1회, `alert_cooldown_s`(60초) 안에는 다시 알리지 않음

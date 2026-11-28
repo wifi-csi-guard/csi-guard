@@ -84,6 +84,11 @@ class DashboardState:
                     self._event("alert", alert["text"])
             self._update_rates(d.t)
 
+    def add_event(self, text: str, kind: str = "collect") -> None:
+        """For other parts of the dashboard (data collection) to write to the event log."""
+        with self._lock:
+            self._event(kind, text)
+
     def acknowledge(self) -> None:
         with self._lock:
             if self.alerts.active:
