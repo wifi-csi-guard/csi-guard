@@ -98,3 +98,11 @@ def test_frame_builder_drops_invalid_and_unwraps_per_receiver():
     assert f2.t - f1.t == pytest.approx(2.0)
     assert f3.t == pytest.approx(1.0)  # other receiver has its own timeline
     assert f1.n_sub == 3 and f1.csi.dtype == np.complex64
+
+
+def test_frame_builder_drops_beamformed_frames_unless_asked():
+    bf = make_packet(flags=CsiFlags.VALID | CsiFlags.BEAMFORMED | CsiFlags.BEAM_CHANGE)
+    stbc = make_packet(flags=CsiFlags.VALID | CsiFlags.STBC | CsiFlags.BEAM_CHANGE)
+    assert EspFrameBuilder()(bf) is None and EspFrameBuilder()(stbc) is not None
+    assert EspFrameBuilder(drop_beamformed=False)(bf) is not None
+    assert decode(encode(bf)).flags == bf.flags  # the new bits survive the wire format

@@ -114,6 +114,19 @@ static void choose_format(uint8_t fmt, uint16_t len)
     s_lock_fmt = best;  // last: the callback reads it
 }
 
+// HE-SU SIG-A bits that change the CSI without anything moving: a beamformed frame carries the
+// router's steering, which it updates on its own (S105: 40-65 % of empty-room frames had a different
+// shape). Recorded per packet so the Pi can tell them apart.
+static uint8_t he_flags(uint8_t fmt, const wifi_pkt_rx_ctrl_t *rx)
+{
+    if (fmt != RX_BB_FORMAT_HE_SU) {
+        return 0;
+    }
+    return ((rx->he_siga2 >> 10) & 1 ? CSI_FLAG_BEAMFORMED : 0) |
+           ((rx->he_siga2 >> 9) & 1 ? CSI_FLAG_STBC : 0) |
+           ((rx->he_siga1 >> 1) & 1 ? CSI_FLAG_BEAM_CHANGE : 0);
+}
+
 // Runs in the Wi-Fi task: filter and copy only, never block or send here.
 static void csi_cb(void *ctx, wifi_csi_info_t *info)
 {
@@ -155,7 +168,7 @@ static void csi_cb(void *ctx, wifi_csi_info_t *info)
         .bandwidth_mhz = rx->second ? 40 : 20,
         .ltf_type = ltf_of(fmt),
         .flags = (rx->rx_channel_estimate_info_vld ? CSI_FLAG_VALID : 0) |
-                 (info->first_word_invalid ? CSI_FLAG_FIRST_WORD_INVALID : 0),
+                 (info->first_word_invalid ? CSI_FLAG_FIRST_WORD_INVALID : 0) | he_flags(fmt, rx),
         .len = info->len,
     };
     memcpy(item.csi, info->buf, info->len);
@@ -318,7 +331,9 @@ static void csi_start(void)
         .acquire_csi_mu = true,
         .acquire_csi_dcm = true,
         .acquire_csi_beamformed = true,
-        .acquire_csi_he_stbc_mode = 2,
+        // 0 = the complete HE-LTF1. 2 sampled LTF1 and LTF2 alternately, i.e. neighbouring subcarriers
+        // from two space-time streams, so STBC frames of an empty room changed shape packet to packet.
+        .acquire_csi_he_stbc_mode = 0,
         .val_scale_cfg = 0,
         .dump_ack_en = false,
     };
@@ -496,6 +511,14 @@ static void wifi_start(const char *ssid, const char *pass)
     strlcpy((char *)cfg.sta.password, pass, sizeof(cfg.sta.password));
     cfg.sta.threshold.authmode = pass[0] ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;  // WPA2 or better
     cfg.sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
+    // Don't offer to be a beamformee: a router then sends to this board without steering. Beamformed
+    // frames carry the router's steering matrix, which it updates by itself, so an empty room's CSI
+    // switched shape every few packets (home LG U+ router: 11-52 % of frames, S106).
+    cfg.sta.he_su_beamformee_disabled = 1;
+    cfg.sta.he_trig_su_bmforming_feedback_disabled = 1;
+    cfg.sta.he_trig_mu_bmforming_partial_feedback_disabled = 1;
+    cfg.sta.vht_su_beamformee_disabled = 1;
+    cfg.sta.vht_mu_beamformee_disabled = 1;
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &cfg));
     ESP_ERROR_CHECK(esp_wifi_start());
