@@ -28,7 +28,7 @@ from typing import Callable
 PREFIX = "PROV_CARE_"
 POP = b"wificare"  # firmware PROV_POP
 STEPS = ("연결", "보안 연결", "Wi-Fi 전송", "Wi-Fi 연결 확인")
-STATUS_POLL_S = 30
+STATUS_POLL_S = 45  # joining can be slow while Bluetooth shares the radio
 KEEP_FOUND_S = 90  # a board spends ~20 s of every cycle retrying its old Wi-Fi: keep it listed meanwhile
 
 
@@ -217,7 +217,7 @@ async def provision(address: str, ssid: str, password: str, step: Callable[[str]
                 return {"ok": True}
             if state == "failed":
                 return {"ok": False, "error": reason or "Wi-Fi 연결 실패"}
-        return {"ok": False, "error": "시간 초과: 연결 결과를 받지 못했습니다"}
+        return {"ok": False, "error": "응답 시간 초과 · 다시 '연결'을 눌러 주세요"}
 
 
 class BleJob:

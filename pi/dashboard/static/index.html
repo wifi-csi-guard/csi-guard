@@ -170,61 +170,64 @@
   .more .form2 { margin-top: 10px; }
   .form2 .wide2 { grid-column: span 2; }
 
-  /* new device: 1 Wi-Fi over Bluetooth, 2 register + calibrate */
-  .adds { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
-  @media (max-width: 900px) { .adds { grid-template-columns: 1fr; } }
-  .addstep { background: #f8fafc; border-radius: 14px; padding: 16px 18px; }
-  .stephead { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 15px; }
-  .stephead small { color: var(--muted); font-size: 12px; }
-  .flow { list-style: none; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 0; margin: 0 0 12px; }
-  .flow li { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: #94a3b8; }
-  .flow li + li::before { content: ""; width: 36px; height: 2px; background: var(--line); margin-right: 2px; }
-  .flow li span { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 12.5px;
-                  background: #e2e8f0; color: #64748b; }
-  .flow li.now { color: var(--text); }
-  .flow li.now span { background: var(--accent); color: #fff; box-shadow: 0 0 0 4px var(--accent-soft); }
-  .flow li.done { color: var(--ok); }
-  .flow li.done span { background: var(--ok); color: #fff; font-size: 0; }
-  .flow li.done span::before { content: "✓"; font-size: 13px; }
-  .flowhint { margin: 0 0 16px; font-size: 14.5px; font-weight: 600; color: var(--accent-strong); background: var(--accent-soft);
-              padding: 11px 14px; border-radius: 10px; }
-  .addstep { opacity: .5; transition: opacity .2s, box-shadow .2s; }
-  .addstep.focus { opacity: 1; box-shadow: inset 0 0 0 2px var(--accent-soft); }
-  .linkbtn { margin-left: auto; font: inherit; font-size: 13px; font-weight: 600; color: var(--accent); background: none;
-             border: 0; cursor: pointer; padding: 4px 6px; }
-  .linkbtn:disabled { color: var(--muted); cursor: default; }
-  .bletiles { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
-  .bletile { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 12px; background: #fff;
-             border: 1.5px solid var(--line); cursor: pointer; transition: border-color .15s, box-shadow .15s; }
-  .bletile.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-  .bletile > svg { width: 20px; height: 20px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round;
-                   stroke-linejoin: round; flex-shrink: 0; }
-  .bletile div { flex: 1; min-width: 0; }
-  .bletile b { display: block; font-size: 14px; }
-  .bletile small { display: block; font-size: 12px; color: var(--muted); }
-  .bletile.now small { color: var(--accent); font-weight: 600; }
-  .bletile.ok { border-color: var(--ok); box-shadow: none; }
-  .bletile.ok small { color: var(--ok); font-weight: 700; }
-  .bletile.fail { border-color: var(--fall); box-shadow: none; }
-  .bletile.fail small { color: var(--fall); font-weight: 600; }
+  /* receiver setup wizard */
+  .wiz { padding: 22px 26px; }
+  .wizhead { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+  .wizhead h2 { margin: 0; font-size: 16px; color: var(--text); }
+  .wizdots { list-style: none; display: flex; align-items: center; gap: 6px; padding: 0; margin: 0 0 0 auto; }
+  .wizdots li { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: #94a3b8; }
+  .wizdots li + li::before { content: ""; width: 24px; height: 2px; background: var(--line); margin-right: 2px; }
+  .wizdots li span { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11.5px;
+                     background: #e2e8f0; color: #64748b; }
+  .wizdots li.now { color: var(--text); }
+  .wizdots li.now span { background: var(--accent); color: #fff; box-shadow: 0 0 0 4px var(--accent-soft); }
+  .wizdots li.done { color: var(--ok); }
+  .wizdots li.done span { background: var(--ok); color: #fff; font-size: 0; }
+  .wizdots li.done span::before { content: "✓"; font-size: 12px; }
+  .wizpane { max-width: 760px; margin: 0 auto; text-align: center; }
+  .wizpane h3 { font-size: 24px; letter-spacing: -0.03em; margin: 6px 0 6px; }
+  .wizsub { color: var(--muted); margin: 0 0 18px; font-size: 14.5px; }
+  .slots { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 18px 0; text-align: left; }
+  @media (max-width: 640px) { .slots { grid-template-columns: 1fr; } }
+  .slot { display: flex; align-items: center; gap: 10px; padding: 14px; border-radius: 14px; background: #f8fafc;
+          border: 1.5px dashed var(--line); transition: all .2s; }
+  .slot > svg { width: 22px; height: 22px; fill: none; stroke: #94a3b8; stroke-width: 2; stroke-linecap: round;
+                stroke-linejoin: round; flex-shrink: 0; }
+  .slot div { flex: 1; min-width: 0; }
+  .slot b { display: block; font-size: 15px; }
+  .slot small { display: block; font-size: 12.5px; color: var(--muted); }
+  .slot.found, .slot.now { background: #fff; border-style: solid; border-color: var(--accent); }
+  .slot.found > svg, .slot.now > svg { stroke: var(--accent); }
+  .slot.now small { color: var(--accent); font-weight: 600; }
+  .slot.ok { background: color-mix(in srgb, var(--ok) 8%, #fff); border-style: solid; border-color: var(--ok); }
+  .slot.ok > svg { stroke: var(--ok); }
+  .slot.ok small { color: var(--ok); font-weight: 700; }
+  .slot.fail { background: #fff; border-style: solid; border-color: var(--fall); }
+  .slot.fail small { color: var(--fall); font-weight: 600; }
   .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; flex-shrink: 0; }
   .bars i { width: 4px; background: var(--line); border-radius: 1px; }
   .bars i:nth-child(1) { height: 5px; } .bars i:nth-child(2) { height: 9px; } .bars i:nth-child(3) { height: 14px; }
   .bars i.on { background: var(--ok); }
-  .bleempty { margin: 0; color: var(--muted); font-size: 14px; padding: 16px; border: 1.5px dashed var(--line);
-              border-radius: 12px; text-align: center; background: #fff; }
-  .wifirow { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; margin-top: 14px; }
+  .linkbtn { font: inherit; font-size: 14px; font-weight: 600; color: var(--accent); background: none; border: 0;
+             cursor: pointer; padding: 4px 6px; }
+  .wifirow { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; text-align: left; }
   @media (max-width: 560px) { .wifirow { grid-template-columns: 1fr; } }
   .wifirow label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 700; }
-  .wifirow input { font: inherit; font-size: 15px; font-weight: 400; padding: 9px 10px; border: 1px solid var(--line); width: 100%; }
+  .wifirow input { font: inherit; font-size: 16px; font-weight: 400; padding: 11px 12px; border: 1px solid var(--line); width: 100%; }
   .pw { position: relative; display: block; }
-  .pw input { padding-right: 64px; }
-  .pw .linkbtn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); }
-  .addstep .btn { margin-top: 12px; }
-  .form2.one-col { grid-template-columns: 1fr; }
-  .calready { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
-  .calready .stephead { margin-bottom: 0; }
-  .calready .stephead small { margin-left: auto; font-weight: 700; }
+  .pw input { padding-right: 70px; }
+  .pw .linkbtn { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); }
+  .wizpane .btn.big { max-width: 360px; margin: 18px auto 0; }
+  .placerows { display: grid; gap: 10px; max-width: 420px; margin: 18px auto 0; text-align: left; }
+  .placerow { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; background: #f8fafc; }
+  .placerow b { width: 72px; flex-shrink: 0; }
+  .placerow select { flex: 1; font: inherit; font-size: 15px; padding: 9px 10px; }
+  .wizcount { margin: 10px auto 0; max-width: 360px; }
+  .wizcount b { font-size: 64px; font-weight: 800; color: var(--warn); font-variant-numeric: tabular-nums; letter-spacing: -0.04em; }
+  .wizcount span { font-size: 20px; font-weight: 700; color: var(--warn); margin-left: 4px; }
+  .wizcount .progress div { height: 100%; background: var(--warn); transition: width .3s; }
+  .wizpane .row { justify-content: center; margin-top: 18px; }
+  .btn.ghostbtn { background: #fff; color: var(--accent); border: 1px solid var(--accent); box-shadow: none; }
 
   /* event timeline */
   .filters { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -536,48 +539,54 @@
 
   <!-- 장치 설정 -->
   <section class="tab" id="tab-devices" hidden>
+    <div class="card wiz" id="wiz">
+      <div class="wizhead"><h2>수신기 설치</h2>
+        <ol class="wizdots" id="wzDots"><li><span>1</span>전원</li><li><span>2</span>Wi-Fi</li><li><span>3</span>위치</li><li><span>4</span>측정</li></ol></div>
+      <section class="wizpane" data-step="power">
+        <h3>수신기 3대의 전원을 켜 주세요</h3>
+        <p class="wizsub">켜고 20초쯤 지나면 아래에 나타납니다</p>
+        <div class="slots" id="wzPowerTiles"></div>
+        <button type="button" class="linkbtn" id="wzPowerSkip" hidden></button>
+      </section>
+      <section class="wizpane" data-step="wifi" hidden>
+        <h3>집 Wi-Fi 비밀번호를 입력해 주세요</h3>
+        <div class="slots" id="wzWifiTiles"></div>
+        <div class="wifirow">
+          <label>Wi-Fi 이름<input id="wzSsid" maxlength="32" autocomplete="off"></label>
+          <label>비밀번호<span class="pw"><input id="wzPass" type="password" maxlength="64" autocomplete="new-password">
+            <button type="button" class="linkbtn" id="wzPassShow">보기</button></span></label>
+        </div>
+        <button class="btn big" id="wzWifiGo">연결</button>
+        <div class="warn" id="wzWifiMsg"></div>
+      </section>
+      <section class="wizpane" data-step="place" hidden>
+        <h3>수신기를 어디에 두셨나요?</h3>
+        <div class="placerows" id="wzPlaceRows"></div>
+        <button class="btn big" id="wzPlaceGo">저장</button>
+        <div class="warn" id="wzPlaceMsg"></div>
+      </section>
+      <section class="wizpane" data-step="cal" hidden>
+        <h3 id="wzCalTitle">방을 비우고 측정을 시작하세요</h3>
+        <p class="wizsub">60초 동안 빈 방의 신호를 기억합니다. 휴대폰으로 이 화면을 보며 방 밖에서 기다려 주세요</p>
+        <div class="wizcount" id="wzCount" hidden><b id="wzCountNum"></b><span>초</span>
+          <div class="progress"><div id="wzBar"></div></div></div>
+        <button class="btn big" id="wzCalGo">측정 시작</button>
+        <div class="warn" id="wzCalMsg"></div>
+      </section>
+      <section class="wizpane" data-step="done" hidden>
+        <h3>설치 완료 ✓</h3>
+        <p class="wizsub">수신기 3대가 낙상을 감지하고 있습니다</p>
+        <div class="row"><a class="btn" href="#notify">보호자 알림 연결</a><a class="btn ghostbtn" href="#status">실시간 관제 보기</a></div>
+      </section>
+    </div>
     <div class="devgrid">
       <div class="card">
         <div class="cardhead"><h2>가정 내 장치</h2><button class="btn small" id="calAll">전체 캘리브레이션</button></div>
         <div class="scroll"><table class="tbl dev"><thead><tr><th>이름</th><th>공간</th><th>RSSI</th><th>상태</th></tr></thead>
           <tbody id="devBody"><tr><td colspan="4" class="empty-note">수신기를 켜면 여기에 나타납니다</td></tr></tbody></table></div>
+        <div class="warn" id="devError"></div>
       </div>
       <div class="card" id="devDetail"><p class="empty-note">장치를 고르세요</p></div>
-    </div>
-    <div class="card">
-      <h2>새 장치 추가</h2>
-      <ol class="flow" id="addFlow">
-        <li><span>1</span>수신기 전원 켜기</li><li><span>2</span>Wi-Fi 연결</li><li><span>3</span>등록</li><li><span>4</span>빈 방 캘리브레이션</li>
-      </ol>
-      <p class="flowhint" id="addHint"></p>
-      <div class="adds">
-        <section class="addstep" id="bleCard">
-          <div class="stephead"><b>찾은 수신기</b><small>블루투스</small>
-            <button type="button" class="linkbtn" id="bleScan">다시 찾기</button></div>
-          <div id="bleFound"></div>
-          <div class="wifirow">
-            <label>Wi-Fi 이름<input id="bleSsid" maxlength="32" autocomplete="off"></label>
-            <label>비밀번호<span class="pw"><input id="blePass" type="password" maxlength="64" autocomplete="new-password">
-              <button type="button" class="linkbtn" id="blePassShow">보기</button></span></label>
-          </div>
-          <button class="btn" id="bleGo">Wi-Fi 연결</button>
-          <div class="warn" id="bleMsg"></div>
-        </section>
-        <section class="addstep" id="regStep">
-          <div class="stephead"><b>등록</b></div>
-          <div class="form2 one-col">
-            <label>수신기<select id="addRx"></select></label>
-            <label>이름<input id="addName" maxlength="20" placeholder="예: 수신기 A"></label>
-            <label>공간<input id="addRoom" maxlength="20" placeholder="예: 거실"></label>
-          </div>
-          <button class="btn" id="addBtn">등록</button>
-          <div class="calready" id="calReady">
-            <div class="stephead"><b>빈 방 캘리브레이션</b><small id="calCount"></small></div>
-            <button class="btn" id="calStart">전체 캘리브레이션 (60초)</button>
-          </div>
-          <div class="warn" id="devError"></div>
-        </section>
-      </div>
     </div>
   </section>
 
@@ -836,117 +845,127 @@ function renderAlert(d) {
 // ---------- device settings ----------
 const DEV_ST = { new: ["미등록", "var(--muted)"], calibrating: ["캘리브레이션 중", "var(--warn)"],
                  online: ["온라인", "var(--ok)"], offline: ["끊김", "var(--down)"] };
-let devSel = null, addKey = null, calibrating = false;
+let devSel = null, calibrating = false;
 const fmt = (v, unit = "", k = 0) => v == null ? "-" : `${(+v).toFixed(k)}${unit}`;
-async function devPost(path, body) {
+async function devPost(path, body, msg = "devError") {
   const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const res = await r.json().catch(() => ({}));
-  $("devError").textContent = r.ok ? "" : res.error || `오류 ${r.status}`;
+  $(msg).textContent = r.ok ? "" : res.error || `오류 ${r.status}`;
   if (r.ok) poll();
   return r.ok;
 }
-$("addBtn").onclick = async () => {
-  const rx = +$("addRx").value;
-  if (!rx) { $("devError").textContent = "추가할 수신기가 없습니다"; return; }
-  if (await devPost("/api/devices/add", { rx_id: rx, name: $("addName").value, room: $("addRoom").value })) {
-    devSel = rx; $("addName").value = ""; $("addRoom").value = ""; addKey = null;
-  }
-};
-$("calAll").onclick = $("calStart").onclick = () => devPost("/api/devices/calibrate", { rx_id: null });
+$("calAll").onclick = () => devPost("/api/devices/calibrate", { rx_id: null });
 $("devBody").onclick = e => { const tr = e.target.closest("tr[data-rx]"); if (tr) { devSel = +tr.dataset.rx; last && renderDevices(last); } };
 $("devDetail").onclick = e => {
   const b = e.target.closest("button[data-act]"); if (!b) return;
   if (b.dataset.act === "cal") devPost("/api/devices/calibrate", { rx_id: devSel });
   if (b.dataset.act === "remove" && confirm(`rx${devSel} 장치를 삭제할까요? 이름과 캘리브레이션 값이 지워집니다`))
     devPost("/api/devices/remove", { rx_id: devSel });
-  if (b.dataset.act === "pick") { $("addRx").value = devSel; $("addName").focus(); }
+  if (b.dataset.act === "pick") $("wiz").scrollIntoView({ behavior: "smooth" });
 };
 
-// ---------- receivers' Wi-Fi over Bluetooth ----------
-let bleSsidSet = false, bleLastScan = 0;
-const bleOff = new Set();  // receivers the user unticked; newly found ones start ticked
-const bleName = n => n.replace(/^PROV_CARE_/, "수신기 ");  // PROV_ prefix: what the phone app lists
+// ---------- receiver setup wizard: power on → Wi-Fi (Bluetooth) → place → empty-room measurement ----------
+// Each step is worked out from the live state, so it moves on by itself as receivers show up and join.
+const SLOTS = [1, 2, 3], LETTER = r => "ABCDEFGHIJ"[r - 1];
+const ROOMS = ["침대 옆", "거실", "화장실", "주방", "현관", "기타"];
+const ROOM_DEFAULT = { 1: "침대 옆", 2: "거실", 3: "화장실" };
+const STEPS_ORDER = ["power", "wifi", "place", "cal", "done"];
+let wzSsidSet = false, wzLastScan = 0, wzPlaceKey = null, wzForceWifi = false;
+const BT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg>';
 const bleBars = r => { const n = r > -60 ? 3 : r > -75 ? 2 : 1;
   return `<span class="bars" title="신호 ${r} dBm">${[1, 2, 3].map(k => `<i class="${k <= n ? "on" : ""}"></i>`).join("")}</span>`; };
-const BT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg>';
-const bleCall = async (path, body) => {
-  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
-  const res = await r.json().catch(() => ({}));
-  $("bleMsg").textContent = r.ok ? "" : res.error || `오류 ${r.status}`;
-  poll();
-};
-$("bleScan").onclick = () => { bleLastScan = Date.now(); bleCall("/api/ble/scan"); };
-$("blePassShow").onclick = () => {
-  const p = $("blePass"); p.type = p.type === "password" ? "text" : "password";
-  $("blePassShow").textContent = p.type === "password" ? "보기" : "숨기기";
-};
-$("bleFound").onclick = e => {  // a tile toggles that receiver
-  const t = e.target.closest(".bletile[data-a]"), b = last?.ble;
-  if (!t || !b || b.running) return;
-  bleOff.has(t.dataset.a) ? bleOff.delete(t.dataset.a) : bleOff.add(t.dataset.a);
-  renderBle(b);
-};
-$("bleGo").onclick = () => {
-  const addresses = (last?.ble?.found || []).map(x => x.address).filter(a => !bleOff.has(a));
-  const body = { addresses, ssid: $("bleSsid").value, password: $("blePass").value };
-  $("blePass").value = "";  // the password is not kept on the page
-  bleCall("/api/ble/setup", body);
-};
-function renderBle(b) {
-  if (!b) { $("bleCard").hidden = true; return; }
-  if (!bleSsidSet && b.ssid) { $("bleSsid").value = b.ssid; bleSsidSet = true; }  // the Wi-Fi this computer is on
-  // keep looking while this screen is open: each board spends ~20 s of every cycle retrying its old Wi-Fi
-  if (tab === "devices" && !b.scanning && !b.running && Date.now() - bleLastScan > 10000) {
-    bleLastScan = Date.now(); bleCall("/api/ble/scan");
-  }
-  const chosen = a => !bleOff.has(a), nSel = b.found.filter(x => chosen(x.address)).length;
-  $("bleScan").disabled = b.scanning || b.running;
-  $("bleScan").textContent = b.scanning ? "찾는 중…" : "다시 찾기";
-  $("bleGo").disabled = b.running || !nSel;
-  $("bleGo").textContent = b.running ? "연결 중…" : nSel ? `${nSel}대 Wi-Fi 연결` : "Wi-Fi 연결";
-  const items = Object.fromEntries(b.items.map(it => [it.name, it]));
-  $("bleFound").innerHTML = b.found.length ? '<div class="bletiles">' + b.found.map(x => {
-    const it = items[x.name], r = it?.result;
-    const [cls, text] = r ? (r.ok ? ["ok", "연결됨 ✓"] : ["fail", r.error]) : it?.step ? ["now", it.step + "…"]
-      : it ? ["", "대기"] : chosen(x.address) ? ["", "선택됨"] : ["", "선택 안 함"];
-    return `<div class="bletile ${chosen(x.address) ? "on" : ""} ${cls}" data-a="${esc(x.address)}">${BT_ICON}` +
-      `<div><b>${esc(bleName(x.name))}</b><small>${esc(text)}</small></div>${bleBars(x.rssi)}</div>`;
-  }).join("") + "</div>"
-    : `<p class="bleempty">${b.scanning || !b.scanned ? "설정을 기다리는 수신기를 찾는 중…"
-      : "설정을 기다리는 수신기가 없습니다. 수신기 전원을 켜면 20초 안에 나타납니다"}</p>`;
-  if (b.error) $("bleMsg").textContent = b.error;
+
+function wizState(d) {
+  const b = d.ble || { found: [], items: [], running: false, scanning: false }, devs = d.devices || [];
+  const conn = new Set(d.receivers.filter(r => r.connected).map(r => r.rx_id));
+  const byRx = Object.fromEntries(devs.map(x => [x.rx_id, x]));
+  const found = Object.fromEntries(b.found.map(x => [x.rx_id, x]));
+  const items = Object.fromEntries(b.items.map(it => [it.rx_id, it]));
+  const calib = devs.filter(x => x.registered && x.status === "calibrating");
+  const slots = SLOTS.map(rx => {
+    const it = items[rx], r = it?.result;
+    const [cls, text] = conn.has(rx) ? ["ok", "Wi-Fi 연결됨"] : r?.ok ? ["now", "연결됨 · 다시 켜지는 중"]
+      : r ? ["fail", r.error] : it?.step ? ["now", it.step + "…"] : found[rx] ? ["found", "찾음"] : ["", "전원을 켜 주세요"];
+    return { rx, cls, text, rssi: found[rx] && !conn.has(rx) ? found[rx].rssi : null };
+  });
+  const offWifi = SLOTS.filter(rx => !conn.has(rx));
+  const ready = SLOTS.every(rx => conn.has(rx) && byRx[rx]?.registered);
+  const allCal = ready && SLOTS.every(rx => byRx[rx].calibration);
+  const moved = allCal && SLOTS.some(rx => byRx[rx].calibration.moved);
+  let step;
+  if (calib.length) step = "cal";
+  else if (ready) step = allCal && !moved ? "done" : "cal";
+  else if (!offWifi.length) step = "place";
+  else if (b.running || offWifi.every(rx => found[rx] || items[rx]) || (wzForceWifi && offWifi.some(rx => found[rx]))) step = "wifi";
+  else step = "power";
+  return { b, slots, step, conn, byRx, found, calib, moved, offWifi, ready };
 }
 
-// which step of adding a receiver the user is on, and one line saying what to do now
-const NEED = 3;  // receivers the empty-room calibration needs (pi/dashboard/devices.py REQUIRED)
-function renderAddFlow(d) {
-  const b = d.ble, devs = d.devices || [], found = b?.found?.length || 0;
-  const unreg = devs.filter(x => !x.registered).length, regs = devs.filter(x => x.registered);
-  const on = regs.filter(x => x.status === "online" || x.status === "calibrating").length;
-  const calib = regs.filter(x => x.status === "calibrating"), ready = regs.length >= NEED && on === regs.length;
-  const done = ready && regs.every(x => x.calibration) && !calib.length;
-  let step, hint;
-  if (unreg) { step = 3; hint = `Wi-Fi에 연결된 새 수신기 ${unreg}대: 이름과 공간을 넣고 '등록'을 누르세요`; }
-  else if (b?.running) { step = 2; hint = "수신기에 Wi-Fi를 보내는 중입니다…"; }
-  else if (found) { step = 2; hint = `수신기 ${found}대를 찾았습니다. 비밀번호를 입력하고 'Wi-Fi 연결'을 누르세요`; }
-  else if (regs.length < NEED) { step = 1; hint = regs.length ? `수신기 ${regs.length}/${NEED}대 등록됨. 나머지 수신기 전원을 켜세요`
-    : "수신기 전원을 켜세요. 20초 안에 아래에 자동으로 나타납니다"; }
-  else if (calib.length) { step = 4; hint = `캘리브레이션 중 · 방을 비워 주세요 (남은 ${Math.ceil(Math.max(...calib.map(x => x.cal_left_s)))}초)`; }
-  else if (!ready) { step = 4; hint = `수신기 ${NEED}대가 모두 연결되면 캘리브레이션할 수 있습니다 (현재 ${on}/${regs.length})`; }
-  else if (!done) { step = 4; hint = "수신기가 모두 연결됐습니다. 방을 비우고 '전체 캘리브레이션'을 누르세요"; }
-  else { step = 5; hint = `수신기 ${regs.length}대 준비 완료 · 낙상 감지 중`; }
-  $("calCount").textContent = `${on}/${Math.max(NEED, regs.length)} 연결`;
-  $("calStart").disabled = $("calAll").disabled = !ready || !!calib.length;
-  $("calStart").textContent = calib.length ? "캘리브레이션 중…" : done ? "다시 캘리브레이션 (60초)" : "전체 캘리브레이션 (60초)";
-  [...$("addFlow").children].forEach((li, k) => { li.className = k + 1 < step ? "done" : k + 1 === step ? "now" : ""; });
-  $("addHint").textContent = hint;
-  $("bleCard").classList.toggle("focus", step <= 2);
-  $("regStep").classList.toggle("focus", step === 3 || step === 4);
+const wzPost = async (path, body, msg) => {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  const res = await r.json().catch(() => ({}));
+  $(msg).textContent = r.ok ? "" : res.error || `오류 ${r.status}`;
+  poll();
+};
+$("wzPowerSkip").onclick = () => { wzForceWifi = true; last && renderWizard(last); };
+$("wzPassShow").onclick = () => {
+  const p = $("wzPass"); p.type = p.type === "password" ? "text" : "password";
+  $("wzPassShow").textContent = p.type === "password" ? "보기" : "숨기기";
+};
+$("wzWifiGo").onclick = () => {
+  const w = wizState(last), addresses = w.b.found.filter(x => !w.conn.has(x.rx_id)).map(x => x.address);
+  const body = { addresses, ssid: $("wzSsid").value, password: $("wzPass").value };
+  $("wzPass").value = "";  // the password is not kept on the page
+  wzPost("/api/ble/setup", body, "wzWifiMsg");
+};
+$("wzPlaceGo").onclick = async () => {
+  for (const sel of document.querySelectorAll("#wzPlaceRows select")) {
+    const rx = +sel.dataset.rx;
+    if (!await devPost("/api/devices/add", { rx_id: rx, name: `수신기 ${LETTER(rx)}`, room: sel.value }, "wzPlaceMsg")) return;
+  }
+  wzPlaceKey = null;
+};
+$("wzCalGo").onclick = () => devPost("/api/devices/calibrate", { rx_id: null }, "wzCalMsg");
+
+function renderWizard(d) {
+  const w = wizState(d), b = w.b, at = STEPS_ORDER.indexOf(w.step);
+  [...$("wzDots").children].forEach((li, k) => { li.className = k < at ? "done" : k === at ? "now" : ""; });
+  document.querySelectorAll(".wizpane").forEach(p => { p.hidden = p.dataset.step !== w.step; });
+  // keep looking while a receiver is not on Wi-Fi yet (each spends ~20 s of every cycle retrying its old Wi-Fi)
+  if (tab === "devices" && d.ble && w.offWifi.length && !b.scanning && !b.running && Date.now() - wzLastScan > 10000) {
+    wzLastScan = Date.now(); wzPost("/api/ble/scan", {}, "wzWifiMsg");
+  }
+  const tiles = w.slots.map(x => `<div class="slot ${x.cls}">${BT_ICON}<div><b>수신기 ${LETTER(x.rx)}</b>` +
+    `<small>${esc(x.text)}</small></div>${x.rssi != null ? bleBars(x.rssi) : ""}</div>`).join("");
+  $("wzPowerTiles").innerHTML = tiles;
+  $("wzWifiTiles").innerHTML = tiles;
+  const nFound = w.offWifi.filter(rx => w.found[rx]).length;
+  $("wzPowerSkip").hidden = !nFound;
+  $("wzPowerSkip").textContent = `찾은 ${nFound}대 먼저 연결하기 →`;
+  if (!wzSsidSet && b.ssid) { $("wzSsid").value = b.ssid; wzSsidSet = true; }  // the Wi-Fi this computer is on
+  $("wzWifiGo").disabled = b.running || !w.offWifi.some(rx => w.found[rx]);
+  $("wzWifiGo").textContent = b.running ? "연결 중…" : "연결";
+  if (b.error) $("wzWifiMsg").textContent = b.error;
+  if (w.step === "place") {  // built once per set of receivers, so the choices survive the polling
+    const rows = SLOTS.filter(rx => !w.byRx[rx]?.registered), key = rows.join(",");
+    if (key !== wzPlaceKey) {
+      wzPlaceKey = key;
+      $("wzPlaceRows").innerHTML = rows.map(rx => `<label class="placerow"><b>수신기 ${LETTER(rx)}</b><select data-rx="${rx}">` +
+        ROOMS.map(r => `<option${r === ROOM_DEFAULT[rx] ? " selected" : ""}>${r}</option>`).join("") + "</select></label>").join("");
+    }
+  }
+  const left = w.calib.length ? Math.max(...w.calib.map(x => x.cal_left_s)) : null, total = w.calib[0]?.cal_total_s || 60;
+  $("wzCount").hidden = left == null;
+  $("wzCalGo").hidden = left != null;
+  $("wzCalTitle").textContent = left != null ? "측정 중입니다. 방을 비워 주세요" : "방을 비우고 측정을 시작하세요";
+  if (left != null) { $("wzCountNum").textContent = Math.ceil(left); $("wzBar").style.width = `${(1 - left / total) * 100}%`; }
+  $("wzCalGo").textContent = w.moved ? "다시 측정" : "측정 시작";
+  if (w.step === "cal" && left == null) $("wzCalMsg").textContent = w.moved ? "측정 중 움직임이 있었습니다. 방을 비우고 다시 측정해 주세요" : "";
+  $("calAll").disabled = !w.ready || left != null;
 }
 
 function renderDevices(d) {
-  renderBle(d.ble);
-  renderAddFlow(d);
+  renderWizard(d);
   const devs = d.devices || [];
   if (devSel == null || !devs.some(x => x.rx_id === devSel)) devSel = devs[0]?.rx_id ?? null;
   $("devBody").innerHTML = devs.length ? devs.map(x => {
@@ -956,14 +975,6 @@ function renderDevices(d) {
       `<td>${esc(x.room || "-")}</td><td class="num">${rssi}</td><td><span class="st" style="--c:${st[1]}">${st[0]}` +
       `${x.status === "calibrating" ? ` ${Math.ceil(x.cal_left_s)}초` : ""}</span></td></tr>`;
   }).join("") : '<tr><td colspan="4" class="empty-note">수신기를 켜면 여기에 나타납니다</td></tr>';
-
-  const unreg = devs.filter(x => !x.registered).map(x => x.rx_id), key = unreg.join(",");
-  if (key !== addKey) {  // rebuild only when it changes: an open dropdown would close every poll
-    addKey = key;
-    $("addRx").innerHTML = unreg.length ? unreg.map(r => `<option value="${r}">rx${r}</option>`).join("")
-      : '<option value="">새 수신기 없음</option>';
-  }
-  $("addBtn").disabled = !unreg.length;
 
   const x = devs.find(v => v.rx_id === devSel), box = $("devDetail");
   if (!x) { box.innerHTML = '<h3>장치 상세</h3><p class="empty-note">수신기를 켜면 Wi-Fi로 자동으로 나타납니다</p>'; return; }
@@ -979,8 +990,8 @@ function renderDevices(d) {
     tile("현재 움직임", fmt(x.level, "", 3) + ratio, c && x.level > c.threshold) +
     tile("측정 시각", c ? c.at.slice(5, 16) : "-") + `</div>`;
   let cal;
-  if (!x.registered) cal = `<div class="calbox done">아직 등록되지 않은 수신기입니다. 이름과 공간을 붙여 추가하면 바로 캘리브레이션을 합니다.
-    <div class="devbtns"><button class="btn small" data-act="pick">이 장치 추가</button></div></div>`;
+  if (!x.registered) cal = `<div class="calbox done">아직 위치를 정하지 않은 수신기입니다. 위쪽 수신기 설치에서 정해 주세요.
+    <div class="devbtns"><button class="btn small" data-act="pick">수신기 설치로 이동</button></div></div>`;
   else if (x.status === "calibrating") cal = `<div class="calbox"><small>빈 방 기준값 측정 중 · 방을 비워 주세요</small>` +
     `<b>${Math.ceil(x.cal_left_s)}s</b><div class="progress"><div style="width:${(1 - x.cal_left_s / x.cal_total_s) * 100}%"></div></div></div>`;
   else cal = `<div class="calbox done">${c ? `마지막 캘리브레이션 ${esc(c.at)} (${c.seconds}초)` +
