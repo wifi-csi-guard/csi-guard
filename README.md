@@ -23,8 +23,18 @@ flowchart LR
 
 ## 설치
 
-집에 설치해서 낙상 감지 · 보호자 알림까지 쓰는 순서는 **[설치 가이드 (`docs/SETUP.md`)](docs/SETUP.md)**.
-대시보드 하나로 장치 등록 · 캘리브레이션 · 알림 · 데이터 수집 · 재학습을 한다.
+대시보드 컴퓨터(노트북 · Pi)를 처음 한 번 준비한다.
+
+```powershell
+python -m venv .venv
+.venv\Scripts\pip install -e ".[dev,ml,tools]"
+# 관리자 PowerShell: 수신기 데이터(UDP 5005), 휴대폰 접속(TCP 8000)
+New-NetFirewallRule -DisplayName "csi-guard UDP 5005" -Direction Inbound -Protocol UDP -LocalPort 5005 -Action Allow -Profile Private,Public
+New-NetFirewallRule -DisplayName "csi-guard dashboard 8000" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Private
+```
+
+대시보드를 켜고 (`.venv\Scripts\python -m pi.dashboard` → `http://localhost:8000`), 그다음은
+**[설치 가이드 (`docs/SETUP.md`)](docs/SETUP.md)**를 따른다. 같은 내용이 대시보드의 **설치 가이드** 화면에도 나온다.
 
 ## 빠른 시작: ESP 신호를 PC에서 실시간으로 보기
 
