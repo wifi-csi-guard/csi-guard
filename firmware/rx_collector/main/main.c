@@ -29,6 +29,8 @@
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "ping/ping_sock.h"
+#include "network_provisioning/manager.h"
+#include "network_provisioning/scheme_ble.h"
 
 #include "csi_packet.h"
 
@@ -39,6 +41,11 @@
 #define NO_FORMAT    0xFF
 #define WIFI_GOT_IP  BIT0
 #define NVS_NS       "csiguard"
+// Bluetooth Wi-Fi setup (Espressif's "ESP BLE Provisioning" app): when no Wi-Fi is saved or the saved
+// one can't be joined, the board advertises as PROV_CARE_<A/B/C> for PROV_WINDOW_MS, then retries.
+#define PROV_POP       "wificare"  // proof of possession the app asks for
+#define PROV_WINDOW_MS (3 * 60 * 1000)
+#define PROV_DONE      BIT0
 
 static const char *TAG = "rx_collector";
 
@@ -427,6 +434,16 @@ static void load_credentials(char *ssid, size_t ssid_len, char *pass, size_t pas
     nvs_close(h);
 }
 
+static void save_credentials(const char *ssid, const char *pass)
+{
+    nvs_handle_t h;
+    ESP_ERROR_CHECK(nvs_open(NVS_NS, NVS_READWRITE, &h));
+    ESP_ERROR_CHECK(nvs_set_str(h, "ssid", ssid));
+    ESP_ERROR_CHECK(nvs_set_str(h, "pass", pass));
+    ESP_ERROR_CHECK(nvs_commit(h));
+    nvs_close(h);
+}
+
 static int cmd_wifi(int argc, char **argv)
 {
     if (argc < 2 || argc > 3) {
@@ -437,12 +454,7 @@ static int cmd_wifi(int argc, char **argv)
         printf("ssid max 32, password max 64 characters\n");
         return 1;
     }
-    nvs_handle_t h;
-    ESP_ERROR_CHECK(nvs_open(NVS_NS, NVS_READWRITE, &h));
-    ESP_ERROR_CHECK(nvs_set_str(h, "ssid", argv[1]));
-    ESP_ERROR_CHECK(nvs_set_str(h, "pass", argc == 3 ? argv[2] : ""));
-    ESP_ERROR_CHECK(nvs_commit(h));
-    nvs_close(h);
+    save_credentials(argv[1], argc == 3 ? argv[2] : "");
     printf("saved Wi-Fi \"%s\", restarting\n", argv[1]);
     fflush(stdout);
     vTaskDelay(pdMS_TO_TICKS(200));
@@ -526,6 +538,87 @@ static void wifi_start(const char *ssid, const char *pass)
     ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));  // modem sleep makes rx timestamps imprecise
 }
 
+// ---- Bluetooth Wi-Fi setup: only when needed, then a restart, so Bluetooth never runs next to CSI ----
+
+static EventGroupHandle_t s_prov_events;
+static wifi_sta_config_t s_prov_cfg;
+
+// A failed join leaves NVS "prov" set and restarts into setup. It is cleared here, so the next power
+// cycle tries the saved Wi-Fi again (a router that was only switched off).
+static bool take_prov_request(void)
+{
+    nvs_handle_t h;
+    uint8_t v = 0;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) {
+        return false;
+    }
+    if (nvs_get_u8(h, "prov", &v) == ESP_OK && v) {
+        nvs_erase_key(h, "prov");
+        nvs_commit(h);
+    }
+    nvs_close(h);
+    return v != 0;
+}
+
+static void request_prov_and_restart(void)
+{
+    nvs_handle_t h;
+    ESP_ERROR_CHECK(nvs_open(NVS_NS, NVS_READWRITE, &h));
+    ESP_ERROR_CHECK(nvs_set_u8(h, "prov", 1));
+    ESP_ERROR_CHECK(nvs_commit(h));
+    nvs_close(h);
+    vTaskDelay(pdMS_TO_TICKS(200));
+    esp_restart();
+}
+
+static void prov_event(void *arg, esp_event_base_t base, int32_t id, void *data)
+{
+    switch (id) {
+    case NETWORK_PROV_WIFI_CRED_RECV:
+        s_prov_cfg = *(wifi_sta_config_t *)data;
+        break;
+    case NETWORK_PROV_WIFI_CRED_FAIL:
+        ESP_LOGW(TAG, "Bluetooth setup: cannot join that Wi-Fi. Check the password and send it again");
+        network_prov_mgr_reset_wifi_sm_state_on_failure();
+        break;
+    case NETWORK_PROV_WIFI_CRED_SUCCESS: {
+        char ssid[33] = {0}, pass[65] = {0};
+        memcpy(ssid, s_prov_cfg.ssid, sizeof(s_prov_cfg.ssid));
+        memcpy(pass, s_prov_cfg.password, sizeof(s_prov_cfg.password));
+        save_credentials(ssid, pass);  // the same keys `wifi` uses: the normal boot path joins it
+        ESP_LOGI(TAG, "Bluetooth setup: joined \"%s\", saved", ssid);
+        break;
+    }
+    case NETWORK_PROV_END:
+        xEventGroupSetBits(s_prov_events, PROV_DONE);
+        break;
+    default:
+        break;
+    }
+}
+
+static void provision_over_ble(void)
+{
+    s_prov_events = xEventGroupCreate();
+    ESP_ERROR_CHECK(esp_event_handler_register(NETWORK_PROV_EVENT, ESP_EVENT_ANY_ID, prov_event, NULL));
+    esp_netif_create_default_wifi_sta();
+    wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
+    ESP_ERROR_CHECK(esp_wifi_init(&init));
+    network_prov_mgr_config_t cfg = {
+        .scheme = network_prov_scheme_ble,
+        .scheme_event_handler = NETWORK_PROV_SCHEME_BLE_EVENT_HANDLER_FREE_BTDM,
+    };
+    ESP_ERROR_CHECK(network_prov_mgr_init(cfg));
+    char name[16];
+    snprintf(name, sizeof(name), "PROV_CARE_%c", 'A' + (CONFIG_CSI_GUARD_RX_ID - 1) % 26);  // rx 1/2/3 = A/B/C
+    ESP_ERROR_CHECK(network_prov_mgr_start_provisioning(NETWORK_PROV_SECURITY_1, (const void *)PROV_POP, name, NULL));
+    ESP_LOGI(TAG, "Bluetooth Wi-Fi setup for %d min: in the ESP BLE Provisioning app pick %s, code %s "
+             "(or type: wifi <ssid> <password>)", PROV_WINDOW_MS / 60000, name, PROV_POP);
+    xEventGroupWaitBits(s_prov_events, PROV_DONE, pdFALSE, pdTRUE, pdMS_TO_TICKS(PROV_WINDOW_MS));
+    vTaskDelay(pdMS_TO_TICKS(500));  // let the app read the result
+    esp_restart();  // back to the normal boot: join the saved Wi-Fi with Bluetooth off
+}
+
 void app_main(void)
 {
     esp_err_t err = nvs_flash_init();
@@ -541,9 +634,8 @@ void app_main(void)
     char ssid[33], pass[65];
     load_credentials(ssid, sizeof(ssid), pass, sizeof(pass));
     load_ping_hz();
-    if (!ssid[0]) {
-        ESP_LOGW(TAG, "no Wi-Fi saved. Type: wifi <ssid> <password>");
-        return;  // the console keeps running
+    if (!ssid[0] || take_prov_request()) {
+        provision_over_ble();  // restarts when done or after PROV_WINDOW_MS; the console keeps working meanwhile
     }
     ESP_LOGI(TAG, "rx_id %d, joining \"%s\" (to change: wifi <ssid> <password>)", CONFIG_CSI_GUARD_RX_ID, ssid);
 
@@ -551,8 +643,9 @@ void app_main(void)
     s_queue = xQueueCreate(QUEUE_LEN, sizeof(csi_item_t));
     wifi_start(ssid, pass);
     if (!(xEventGroupWaitBits(s_wifi_events, WIFI_GOT_IP, pdFALSE, pdTRUE, pdMS_TO_TICKS(20000)) & WIFI_GOT_IP)) {
-        ESP_LOGW(TAG, "cannot join \"%s\" yet, still trying. Other network? Type: wifi <ssid> <password>", ssid);
-        xEventGroupWaitBits(s_wifi_events, WIFI_GOT_IP, pdFALSE, pdTRUE, portMAX_DELAY);
+        // moved to another place, or the password changed: set it up again over Bluetooth
+        ESP_LOGW(TAG, "cannot join \"%s\". Restarting into Bluetooth Wi-Fi setup (or type: wifi <ssid> <password>)", ssid);
+        request_prov_and_restart();
     }
     ESP_LOGI(TAG, "joined, router " MACSTR, MAC2STR(s_bssid));
 
