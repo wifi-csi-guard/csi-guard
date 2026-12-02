@@ -809,6 +809,8 @@ $("devDetail").onclick = e => {
 
 // ---------- receivers' Wi-Fi over Bluetooth ----------
 let bleKey = null, bleSsidSet = false;
+const bleName = n => n.replace(/^PROV_CARE_/, "수신기 ");  // PROV_ prefix: what the phone app lists
+const bleSignal = r => r > -60 ? "신호 강함" : r > -75 ? "신호 보통" : "신호 약함";
 const bleCall = async (path, body) => {
   const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
   const res = await r.json().catch(() => ({}));
@@ -833,8 +835,8 @@ function renderBle(b) {
   if (key !== bleKey) {  // rebuild only when it changes: keep the checkboxes
     bleKey = key;
     $("bleFound").innerHTML = b.found.length ? '<div class="blelist">' + b.found.map(x =>
-      `<label><input type="checkbox" value="${esc(x.address)}" checked> <b>${esc(x.name)}</b>` +
-      `<span>rx${x.rx_id ?? "?"} · 신호 ${x.rssi} dBm</span></label>`).join("") + "</div>"
+      `<label><input type="checkbox" value="${esc(x.address)}" checked> <b>${esc(bleName(x.name))}</b>` +
+      `<span>${bleSignal(x.rssi)}</span></label>`).join("") + "</div>"
       : `<p class="empty-note">${b.scanning ? "찾는 중…" : "찾은 장치가 없습니다. 수신기 전원을 켜고 20초 뒤 다시 찾으세요"}</p>`;
   }
   if (b.error) $("bleMsg").textContent = b.error;
@@ -842,7 +844,7 @@ function renderBle(b) {
     const at = b.steps.indexOf(it.step), r = it.result;
     const steps = b.steps.map((s, k) => `<li class="${r ? (r.ok || k < at ? "done" : k === at ? "fail" : "") : k < at ? "done" : k === at ? "now" : ""}">${s}</li>`).join("");
     const msg = r ? (r.ok ? '<span class="okmsg">연결됨 · 곧 장치 표에 나타납니다</span>' : `<span class="warn">${esc(r.error)}</span>`) : "";
-    return `<div class="bleitem"><b>${esc(it.name)}</b><ol class="usbsteps">${steps}</ol>${msg}</div>`;
+    return `<div class="bleitem"><b>${esc(bleName(it.name))}</b><ol class="usbsteps">${steps}</ol>${msg}</div>`;
   }).join("");
 }
 
