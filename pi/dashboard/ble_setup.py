@@ -22,12 +22,14 @@ import platform
 import re
 import subprocess
 import threading
+import time
 from typing import Callable
 
 PREFIX = "PROV_CARE_"
 POP = b"wificare"  # firmware PROV_POP
 STEPS = ("연결", "보안 연결", "Wi-Fi 전송", "Wi-Fi 연결 확인")
 STATUS_POLL_S = 30
+KEEP_FOUND_S = 90  # a board spends ~20 s of every cycle retrying its old Wi-Fi: keep it listed meanwhile
 
 
 # ---------- minimal protobuf (varint and length-delimited fields only) ----------
@@ -224,7 +226,9 @@ class BleJob:
     def __init__(self):
         self._lock = threading.Lock()
         self.scanning = self.running = False
+        self.scanned = False  # a scan has finished at least once
         self.found: list[dict] = []
+        self._seen: dict[str, tuple[dict, float]] = {}  # address -> (device, last seen)
         self.items: list[dict] = []  # one per board being set up: name, step, result
         self.error: str | None = None
 
@@ -236,11 +240,15 @@ class BleJob:
 
         def work():
             try:
-                self.found = asyncio.run(scan())
+                now = time.monotonic()
+                for d in asyncio.run(scan()):
+                    self._seen[d["address"]] = (d, now)
+                self._seen = {a: v for a, v in self._seen.items() if now - v[1] < KEEP_FOUND_S}
+                self.found = sorted((v[0] for v in self._seen.values()), key=lambda d: d["name"])
             except Exception as e:
                 self.error = f"블루투스를 쓸 수 없습니다: {e}"
             finally:
-                self.scanning = False
+                self.scanning, self.scanned = False, True
 
         threading.Thread(target=work, daemon=True).start()
         return True
@@ -272,5 +280,5 @@ class BleJob:
         return True
 
     def snapshot(self) -> dict:
-        return {"scanning": self.scanning, "running": self.running, "found": self.found, "items": self.items,
+        return {"scanning": self.scanning, "scanned": self.scanned, "running": self.running, "found": self.found, "items": self.items,
                 "steps": list(STEPS), "error": self.error}

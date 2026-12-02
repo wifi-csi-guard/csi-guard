@@ -170,20 +170,46 @@
   .more .form2 { margin-top: 10px; }
   .form2 .wide2 { grid-column: span 2; }
 
-  /* Bluetooth setup */
-  .blelist { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); margin-bottom: 4px; }
-  .blelist label { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px;
-                   background: #f8fafc; font-size: 14px; cursor: pointer; }
-  .blelist span { margin-left: auto; font-size: 12px; color: var(--muted); }
-  #bleCard .btn { margin-top: 12px; }
-  .bleitem { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; }
-  .usbsteps { list-style: none; display: flex; gap: 8px; flex-wrap: wrap; padding: 0; margin: 8px 0 6px; }
-  .usbsteps li { font-size: 13px; font-weight: 600; padding: 5px 12px; border-radius: 999px; background: #f1f5f9; color: var(--muted); }
-  .usbsteps li.now { background: var(--accent-soft); color: var(--accent); }
-  .usbsteps li.done { background: color-mix(in srgb, var(--ok) 12%, #fff); color: var(--ok); }
-  .usbsteps li.done::before { content: "✓ "; }
-  .usbsteps li.fail { background: color-mix(in srgb, var(--fall) 12%, #fff); color: var(--fall); }
-  .okmsg { color: var(--ok); font-weight: 600; font-size: 14px; }
+  /* new device: 1 Wi-Fi over Bluetooth, 2 register + calibrate */
+  .adds { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+  @media (max-width: 900px) { .adds { grid-template-columns: 1fr; } }
+  .addstep { background: #f8fafc; border-radius: 14px; padding: 16px 18px; }
+  .stephead { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 15px; }
+  .stephead small { color: var(--muted); font-size: 12px; }
+  .stepno { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; display: grid;
+            place-items: center; font-size: 12px; font-weight: 800; }
+  .linkbtn { margin-left: auto; font: inherit; font-size: 13px; font-weight: 600; color: var(--accent); background: none;
+             border: 0; cursor: pointer; padding: 4px 6px; }
+  .linkbtn:disabled { color: var(--muted); cursor: default; }
+  .bletiles { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+  .bletile { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 12px; background: #fff;
+             border: 1.5px solid var(--line); cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+  .bletile.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .bletile > svg { width: 20px; height: 20px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round;
+                   stroke-linejoin: round; flex-shrink: 0; }
+  .bletile div { flex: 1; min-width: 0; }
+  .bletile b { display: block; font-size: 14px; }
+  .bletile small { display: block; font-size: 12px; color: var(--muted); }
+  .bletile.now small { color: var(--accent); font-weight: 600; }
+  .bletile.ok { border-color: var(--ok); box-shadow: none; }
+  .bletile.ok small { color: var(--ok); font-weight: 700; }
+  .bletile.fail { border-color: var(--fall); box-shadow: none; }
+  .bletile.fail small { color: var(--fall); font-weight: 600; }
+  .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; flex-shrink: 0; }
+  .bars i { width: 4px; background: var(--line); border-radius: 1px; }
+  .bars i:nth-child(1) { height: 5px; } .bars i:nth-child(2) { height: 9px; } .bars i:nth-child(3) { height: 14px; }
+  .bars i.on { background: var(--ok); }
+  .bleempty { margin: 0; color: var(--muted); font-size: 14px; padding: 16px; border: 1.5px dashed var(--line);
+              border-radius: 12px; text-align: center; background: #fff; }
+  .wifirow { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; margin-top: 14px; }
+  @media (max-width: 560px) { .wifirow { grid-template-columns: 1fr; } }
+  .wifirow label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 700; }
+  .wifirow input { font: inherit; font-size: 15px; font-weight: 400; padding: 9px 10px; border: 1px solid var(--line); width: 100%; }
+  .pw { position: relative; display: block; }
+  .pw input { padding-right: 64px; }
+  .pw .linkbtn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); }
+  .addstep .btn { margin-top: 12px; }
+  .form2.one-col { grid-template-columns: 1fr; }
 
   /* event timeline */
   .filters { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -500,29 +526,35 @@
         <div class="cardhead"><h2>가정 내 장치</h2><button class="btn small" id="calAll">전체 캘리브레이션</button></div>
         <div class="scroll"><table class="tbl dev"><thead><tr><th>이름</th><th>공간</th><th>RSSI</th><th>상태</th></tr></thead>
           <tbody id="devBody"><tr><td colspan="4" class="empty-note">수신기를 켜면 여기에 나타납니다</td></tr></tbody></table></div>
-        <div class="addform">
-          <h3>장치 추가</h3>
-          <div class="form2">
+      </div>
+      <div class="card" id="devDetail"><p class="empty-note">장치를 고르세요</p></div>
+    </div>
+    <div class="card">
+      <h2>새 장치 추가</h2>
+      <div class="adds">
+        <section class="addstep" id="bleCard">
+          <div class="stephead"><span class="stepno">1</span><b>Wi-Fi 연결</b><small>블루투스</small>
+            <button type="button" class="linkbtn" id="bleScan">다시 찾기</button></div>
+          <div id="bleFound"></div>
+          <div class="wifirow">
+            <label>Wi-Fi 이름<input id="bleSsid" maxlength="32" autocomplete="off"></label>
+            <label>비밀번호<span class="pw"><input id="blePass" type="password" maxlength="64" autocomplete="new-password">
+              <button type="button" class="linkbtn" id="blePassShow">보기</button></span></label>
+          </div>
+          <button class="btn" id="bleGo">Wi-Fi 연결</button>
+          <div class="warn" id="bleMsg"></div>
+        </section>
+        <section class="addstep">
+          <div class="stephead"><span class="stepno">2</span><b>등록 · 캘리브레이션</b></div>
+          <div class="form2 one-col">
             <label>수신기<select id="addRx"></select></label>
             <label>이름<input id="addName" maxlength="20" placeholder="예: 수신기 A"></label>
             <label>공간<input id="addRoom" maxlength="20" placeholder="예: 거실"></label>
           </div>
           <button class="btn" id="addBtn">추가 후 캘리브레이션 시작</button>
           <div class="warn" id="devError"></div>
-        </div>
+        </section>
       </div>
-      <div class="card" id="devDetail"><p class="empty-note">장치를 고르세요</p></div>
-    </div>
-    <div class="card" id="bleCard">
-      <div class="cardhead"><h2>블루투스로 장치 추가</h2><button class="btn small" id="bleScan">주변 장치 찾기</button></div>
-      <div id="bleFound"><p class="empty-note">수신기 전원을 켜고 '주변 장치 찾기'를 누르세요</p></div>
-      <div class="form2">
-        <label>Wi-Fi 이름<input id="bleSsid" maxlength="32" autocomplete="off"></label>
-        <label>Wi-Fi 비밀번호<input id="blePass" type="password" maxlength="64" autocomplete="new-password"></label>
-      </div>
-      <button class="btn" id="bleGo">Wi-Fi 설정 보내기</button>
-      <div id="bleItems"></div>
-      <div class="warn" id="bleMsg"></div>
     </div>
   </section>
 
@@ -808,18 +840,31 @@ $("devDetail").onclick = e => {
 };
 
 // ---------- receivers' Wi-Fi over Bluetooth ----------
-let bleKey = null, bleSsidSet = false;
+let bleSsidSet = false, bleLastScan = 0;
+const bleOff = new Set();  // receivers the user unticked; newly found ones start ticked
 const bleName = n => n.replace(/^PROV_CARE_/, "수신기 ");  // PROV_ prefix: what the phone app lists
-const bleSignal = r => r > -60 ? "신호 강함" : r > -75 ? "신호 보통" : "신호 약함";
+const bleBars = r => { const n = r > -60 ? 3 : r > -75 ? 2 : 1;
+  return `<span class="bars" title="신호 ${r} dBm">${[1, 2, 3].map(k => `<i class="${k <= n ? "on" : ""}"></i>`).join("")}</span>`; };
+const BT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg>';
 const bleCall = async (path, body) => {
   const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
   const res = await r.json().catch(() => ({}));
   $("bleMsg").textContent = r.ok ? "" : res.error || `오류 ${r.status}`;
   poll();
 };
-$("bleScan").onclick = () => bleCall("/api/ble/scan");
+$("bleScan").onclick = () => { bleLastScan = Date.now(); bleCall("/api/ble/scan"); };
+$("blePassShow").onclick = () => {
+  const p = $("blePass"); p.type = p.type === "password" ? "text" : "password";
+  $("blePassShow").textContent = p.type === "password" ? "보기" : "숨기기";
+};
+$("bleFound").onclick = e => {  // a tile toggles that receiver
+  const t = e.target.closest(".bletile[data-a]"), b = last?.ble;
+  if (!t || !b || b.running) return;
+  bleOff.has(t.dataset.a) ? bleOff.delete(t.dataset.a) : bleOff.add(t.dataset.a);
+  renderBle(b);
+};
 $("bleGo").onclick = () => {
-  const addresses = [...document.querySelectorAll("#bleFound input:checked")].map(x => x.value);
+  const addresses = (last?.ble?.found || []).map(x => x.address).filter(a => !bleOff.has(a));
   const body = { addresses, ssid: $("bleSsid").value, password: $("blePass").value };
   $("blePass").value = "";  // the password is not kept on the page
   bleCall("/api/ble/setup", body);
@@ -827,25 +872,26 @@ $("bleGo").onclick = () => {
 function renderBle(b) {
   if (!b) { $("bleCard").hidden = true; return; }
   if (!bleSsidSet && b.ssid) { $("bleSsid").value = b.ssid; bleSsidSet = true; }  // the Wi-Fi this computer is on
-  $("bleScan").disabled = b.scanning || b.running;
-  $("bleScan").textContent = b.scanning ? "찾는 중…" : "주변 장치 찾기";
-  $("bleGo").disabled = b.running || !b.found.length;
-  $("bleGo").textContent = b.running ? "설정 중…" : "Wi-Fi 설정 보내기";
-  const key = b.found.map(x => x.address).join(",") + "|" + b.scanning;
-  if (key !== bleKey) {  // rebuild only when it changes: keep the checkboxes
-    bleKey = key;
-    $("bleFound").innerHTML = b.found.length ? '<div class="blelist">' + b.found.map(x =>
-      `<label><input type="checkbox" value="${esc(x.address)}" checked> <b>${esc(bleName(x.name))}</b>` +
-      `<span>${bleSignal(x.rssi)}</span></label>`).join("") + "</div>"
-      : `<p class="empty-note">${b.scanning ? "찾는 중…" : "찾은 장치가 없습니다. 수신기 전원을 켜고 20초 뒤 다시 찾으세요"}</p>`;
+  // keep looking while this screen is open: each board spends ~20 s of every cycle retrying its old Wi-Fi
+  if (tab === "devices" && !b.scanning && !b.running && Date.now() - bleLastScan > 10000) {
+    bleLastScan = Date.now(); bleCall("/api/ble/scan");
   }
+  const chosen = a => !bleOff.has(a), nSel = b.found.filter(x => chosen(x.address)).length;
+  $("bleScan").disabled = b.scanning || b.running;
+  $("bleScan").textContent = b.scanning ? "찾는 중…" : "다시 찾기";
+  $("bleGo").disabled = b.running || !nSel;
+  $("bleGo").textContent = b.running ? "연결 중…" : nSel ? `${nSel}대 Wi-Fi 연결` : "Wi-Fi 연결";
+  const items = Object.fromEntries(b.items.map(it => [it.name, it]));
+  $("bleFound").innerHTML = b.found.length ? '<div class="bletiles">' + b.found.map(x => {
+    const it = items[x.name], r = it?.result;
+    const [cls, text] = r ? (r.ok ? ["ok", "연결됨 ✓"] : ["fail", r.error]) : it?.step ? ["now", it.step + "…"]
+      : it ? ["", "대기"] : chosen(x.address) ? ["", "선택됨"] : ["", "선택 안 함"];
+    return `<div class="bletile ${chosen(x.address) ? "on" : ""} ${cls}" data-a="${esc(x.address)}">${BT_ICON}` +
+      `<div><b>${esc(bleName(x.name))}</b><small>${esc(text)}</small></div>${bleBars(x.rssi)}</div>`;
+  }).join("") + "</div>"
+    : `<p class="bleempty">${b.scanning || !b.scanned ? "설정을 기다리는 수신기를 찾는 중…"
+      : "설정을 기다리는 수신기가 없습니다. 수신기 전원을 켜면 20초 안에 나타납니다"}</p>`;
   if (b.error) $("bleMsg").textContent = b.error;
-  $("bleItems").innerHTML = b.items.map(it => {
-    const at = b.steps.indexOf(it.step), r = it.result;
-    const steps = b.steps.map((s, k) => `<li class="${r ? (r.ok || k < at ? "done" : k === at ? "fail" : "") : k < at ? "done" : k === at ? "now" : ""}">${s}</li>`).join("");
-    const msg = r ? (r.ok ? '<span class="okmsg">연결됨 · 곧 장치 표에 나타납니다</span>' : `<span class="warn">${esc(r.error)}</span>`) : "";
-    return `<div class="bleitem"><b>${esc(bleName(it.name))}</b><ol class="usbsteps">${steps}</ol>${msg}</div>`;
-  }).join("");
 }
 
 function renderDevices(d) {
