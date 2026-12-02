@@ -1231,7 +1231,6 @@ setInterval(pollCsi, 500);
 
 // ---------- collect tab ----------
 const PLANS = {  // each starts with time to leave the room / get ready (none = not used for training); std · daily · all below
-  fall: Array(5).fill("none:10,moving:5,fall:3,still:7").join(","),
   test: "none:5,empty:10,moving:10,still:10",
   "": "",
 };
@@ -1356,8 +1355,21 @@ const BASE_ROUND = [
   ["moving", 4, "천천히 눕기", "매트에 천천히 누우세요", "넘어지지 말고 손으로 짚으며 천천히"],
   ["still", 10, "누워 있기", "누운 채로 가만히 있으세요", "숨쉬기는 괜찮습니다"],
   ["moving", 4, "일어나기", "일어나서 매트에서 몇 걸음 떨어지세요", ""],
+  // non-falls that also go down fast or end low (Noury et al.): the model must not call them falls
+  ["moving", 4, "물건 줍기", "바닥의 물건을 허리 숙여 주웠다가 일어서세요", "빠르게 숙여도 괜찮습니다"],
+  ["moving", 3, "쪼그려 앉기", "그 자리에 쪼그려 앉으세요", ""],
+  ["still", 5, "쪼그려 있기", "쪼그린 채로 가만히 있으세요", "숨쉬기는 괜찮습니다"],
+  ["moving", 3, "털썩 앉기", "의자에 털썩 주저앉으세요", "넘어지지 말고 엉덩이부터 세게"],
+  ["moving", 3, "일어서기", "일어서서 매트에서 몇 걸음 떨어지세요", ""],
 ];
-const FALL_CYCLE = [["moving", 5], ["fall", 3], ["still", 7]];  // texts from guideFor (countdown before the fall)
+// fall directions in turn (PROTOCOL 3): forward, side, backward sit-down, faint-like collapse
+const FALL_KINDS = [
+  ["앞으로 넘어지세요!", "무릎 → 손으로 짚으며 앞으로"], ["옆으로 넘어지세요!", "옆으로 쓰러지며 팔로 짚기"],
+  ["뒤로 주저앉으세요!", "엉덩이부터 뒤로 · 머리 조심"], ["힘이 풀린 듯 주저앉으세요!", "무릎이 꺾이며 그대로 쓰러지기 (실신)"],
+];
+let fallNo = 0;  // each fall step takes the next direction
+const fallCycle = () => { const [now, detail] = FALL_KINDS[fallNo++ % FALL_KINDS.length];
+  return [["moving", 5], ["fall", 3, "낙상", now, detail], ["still", 7]]; };  // moving/still texts from guideFor
 const STEP_TEXT = {};  // plan text -> per step [chip name, instruction, detail] or null
 function definePlan(key, steps) {
   PLANS[key] = planText(steps.map(([label, seconds]) => ({ label, seconds })));
@@ -1366,8 +1378,12 @@ function definePlan(key, steps) {
 const rep = (steps, n) => Array(n).fill(steps).flat();
 // all-in-one: the same round 3 times, so the SVM trains on 2 rounds and tests on the third
 // (each round starts with 빈 방; pi/models/feature/svm.py splits rounds there)
-definePlan("all", rep([...BASE_ROUND, ...rep(FALL_CYCLE, 2)], 3));
-definePlan("std", [...BASE_ROUND, ...rep(FALL_CYCLE, 3)]);
+const falls = n => Array.from({ length: n }, fallCycle).flat();
+definePlan("all", [1, 2, 3].flatMap(() => [...BASE_ROUND, ...falls(2)]));
+fallNo = 0;
+definePlan("std", [...BASE_ROUND, ...falls(3)]);
+fallNo = 0;
+definePlan("fall", Array.from({ length: 5 }, () => [[null, 10], ...fallCycle()]).flat());  // falls only, every direction
 definePlan("daily", BASE_ROUND);  // no falls: false alarms per condition
 function stepGuide(items, i, inStep) {
   const t = STEP_TEXT[planText(items)]?.[i];
