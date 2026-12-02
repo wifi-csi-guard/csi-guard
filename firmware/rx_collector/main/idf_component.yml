@@ -1,0 +1,3 @@
+dependencies:
+  # Bluetooth Wi-Fi setup with Espressif's ESP BLE Provisioning app (moved out of ESP-IDF in v6.0)
+  espressif/network_provisioning: "^1.4.0"

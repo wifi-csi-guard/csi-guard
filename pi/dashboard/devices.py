@@ -26,6 +26,7 @@ import numpy as np
 from pi.models.feature import fall_event as fe
 
 CALIBRATION_S = 60.0
+REQUIRED = 3  # the fall detector uses receivers 1-3: calibrate the empty room only with all of them
 PRESENCE_TIMEOUT_S = 60.0
 MAX_TEXT = 20
 
@@ -38,10 +39,11 @@ class Devices:
     def __init__(self, path: str | Path | None = "data/processed/devices.json",
                  on_calibrated: Callable[[int, float], None] | None = None,
                  on_event: Callable[[str], None] | None = None,
-                 calibration_s: float = CALIBRATION_S, presence_timeout_s: float = PRESENCE_TIMEOUT_S):
+                 calibration_s: float = CALIBRATION_S, presence_timeout_s: float = PRESENCE_TIMEOUT_S,
+                 required: int = REQUIRED):
         self.path = Path(path) if path else None
         self.on_calibrated, self.on_event = on_calibrated, on_event
-        self.calibration_s, self.presence_timeout_s = calibration_s, presence_timeout_s
+        self.calibration_s, self.presence_timeout_s, self.required = calibration_s, presence_timeout_s, required
         self.devices: dict[int, dict] = {}  # rx_id -> {name, room, calibration}
         if self.path and self.path.exists():
             self.devices = {int(k): v for k, v in json.loads(self.path.read_text(encoding="utf-8")).items()}
@@ -53,13 +55,13 @@ class Devices:
 
     # --- HTTP thread ---
     def add(self, rx_id, name, room, now: float) -> None:
+        """Register (name, room). Calibration is separate: it needs every receiver connected."""
         rx_id = _rx(rx_id)
         name, room = _text(name, "이름"), _text(room, "공간")
         with self._lock:
             self.devices[rx_id] = {"name": name, "room": room, "calibration": None}
             self._save()
-            self._start(rx_id, now)
-        self._say(f"장치 추가: rx{rx_id} {name} ({room}) · 빈 방 캘리브레이션 {self.calibration_s:.0f}초 시작")
+        self._say(f"장치 등록: rx{rx_id} {name} ({room})")
 
     def remove(self, rx_id) -> None:
         rx_id = _rx(rx_id)
@@ -70,12 +72,18 @@ class Devices:
             self._save()
         self._say(f"장치 삭제: rx{rx_id}")
 
-    def calibrate(self, rx_id, now: float) -> None:
-        """One registered receiver, or every registered one when rx_id is None (the whole room is empty)."""
+    def calibrate(self, rx_id, now: float, core=None) -> None:
+        """One registered receiver, or every registered one when rx_id is None (the whole room is empty).
+        Only with `required` receivers registered and all of them connected (core given)."""
         with self._lock:
             ids = list(self.devices) if rx_id is None else [_rx(rx_id)]
             if not ids or any(i not in self.devices for i in ids):
                 raise DeviceError("등록된 장치가 없습니다" if not ids else "먼저 장치를 추가하세요")
+            if core is not None:
+                on = sum(1 for i in self.devices if (st := core.receivers.get(i)) and st.connected)
+                if len(self.devices) < self.required or on < len(self.devices):
+                    raise DeviceError(f"수신기 {self.required}대가 모두 연결돼야 캘리브레이션할 수 있습니다 "
+                                      f"(현재 {on}/{max(self.required, len(self.devices))})")
             for i in ids:
                 self._start(i, now)
         self._say(f"빈 방 캘리브레이션 시작: {', '.join(f'rx{i}' for i in ids)} ({self.calibration_s:.0f}초)")

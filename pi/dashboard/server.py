@@ -17,6 +17,8 @@ POST /api/collect/stop    save the session (same files as `python -m pi.collect.
 POST /api/devices/add       {rx_id, name, room} -> register a receiver and start its empty-room calibration
 POST /api/devices/calibrate {rx_id | null} -> calibrate one receiver, or all registered ones
 POST /api/devices/remove    {rx_id}
+POST /api/ble/scan          find receivers waiting for Wi-Fi setup over Bluetooth (PROV_CARE_*)
+POST /api/ble/setup         {addresses, ssid, password} -> send the Wi-Fi to them (pi.dashboard.ble_setup)
 POST /api/learn             retrain now on every session + guardian feedback (pi.models.feature.learn)
 POST /api/learn/auto        {on: bool} retrain automatically after each saved session / guardian answer
 """
@@ -80,6 +82,8 @@ def make_handler(state: DashboardState, collect: CollectController | None = None
                     snap["collect"] = collect.snapshot()
                 if state.learner:
                     snap["learn"] = state.learner.snapshot()
+                if state.ble:
+                    snap["ble"] = state.ble.snapshot() | {"ssid": state.ble.ssid}
                 self._json(200, snap)
             elif path == "/api/guide":
                 self._send(200, GUIDE.read_bytes() if GUIDE.exists() else "# 가이드 없음".encode(),
@@ -136,12 +140,39 @@ def make_handler(state: DashboardState, collect: CollectController | None = None
                     if path == "/api/devices/add":
                         dev.add(body.get("rx_id"), body.get("name"), body.get("room"), now)
                     elif path == "/api/devices/calibrate":
-                        dev.calibrate(body.get("rx_id"), now)
+                        dev.calibrate(body.get("rx_id"), now, state.core)
                     else:
                         dev.remove(body.get("rx_id"))
                     self._json(200, {})
                 except (CollectError, DeviceError) as e:
                     self._json(getattr(e, "status", 400), {"error": str(e)})
+            elif path in ("/api/ble/scan", "/api/ble/setup"):
+                if not state.ble:
+                    self._json(503, {"error": "블루투스 기능이 없습니다: pip install -e \".[ble]\""})
+                    return
+                try:
+                    body = self._body()
+                except CollectError as e:
+                    self._json(e.status, {"error": str(e)})
+                    return
+                if path == "/api/ble/scan":
+                    ok = state.ble.scan()
+                else:
+                    ssid, password = str(body.get("ssid", "")).strip(), str(body.get("password", ""))
+                    addresses = [str(a) for a in body.get("addresses") or []][:8]
+                    if not 1 <= len(ssid) <= 32 or len(password) > 64 or not addresses:
+                        self._json(400, {"error": "장치를 고르고, Wi-Fi 이름(1~32자)과 비밀번호(64자 이하)를 넣으세요"})
+                        return
+
+                    def done(dev, res):
+                        state.add_event(f"블루투스 설정: {dev['name']} " + ("Wi-Fi 연결" if res.get("ok")
+                                        else f"실패 ({res.get('error')})"), kind="device")
+
+                    ok = state.ble.setup(addresses, ssid, password, on_done=done)  # the password stays in the job
+                if not ok:
+                    self._json(409, {"error": "블루투스 작업이 이미 진행 중이거나 고른 장치가 없습니다"})
+                    return
+                self._json(202, state.ble.snapshot())
             elif state.learner and path in ("/api/learn", "/api/learn/auto"):
                 try:
                     body = self._body()
@@ -242,6 +273,15 @@ def main() -> None:
     # device settings: names, empty-room calibration (seeds the fall detector's baseline), presence
     state.devices = Devices(on_event=lambda text: state.add_event(text, kind="device"),
                             on_calibrated=fall_events.set_baseline if fall_events else None)
+    try:  # receivers' Wi-Fi setup over Bluetooth (extra "ble"; the Pi and most laptops have Bluetooth)
+        import bleak  # noqa: F401
+        import cryptography  # noqa: F401
+
+        from pi.dashboard.ble_setup import BleJob, current_ssid
+        state.ble = BleJob()
+        state.ble.ssid = current_ssid()
+    except ImportError:
+        print("bleak / cryptography missing: Bluetooth setup off (pip install -e .[ble])", flush=True)
     if fall_events:  # learning loop: new sessions and guardian answers retrain the fall model
         from pi.models.feature.learn import Learner
 

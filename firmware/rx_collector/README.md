@@ -14,6 +14,13 @@ idf.py build
 idf.py -p COM4 flash monitor
 ```
 
+블루투스 Wi-Fi 설정(아래)이 들어간 뒤 처음 빌드할 때는 예전 `sdkconfig`를 한 번 지운다. 예전 파일은 블루투스가 꺼져 있어서 `sdkconfig.defaults`의 새 설정(블루투스 · 1.5MB 앱 영역)이 적용되지 않는다. 첫 빌드 때 `espressif/network_provisioning` 구성요소를 내려받으므로 인터넷이 필요하다.
+
+```powershell
+Remove-Item sdkconfig
+idf.py set-target esp32c5
+```
+
 | menuconfig `csi-guard receiver` | 기본값 |
 |---|---|
 | Default Wi-Fi SSID / password | 비움. `wifi` 명령으로 저장한 값이 우선 |
@@ -22,7 +29,19 @@ idf.py -p COM4 flash monitor
 | Receiver id | 1 |
 | Ping rate | 100 |
 
-## 공유기가 바뀌면 (재빌드 없음)
+## 공유기가 바뀌면: 휴대폰 블루투스로 설정 (USB 없음)
+
+저장된 Wi-Fi가 없거나 20초 안에 연결되지 않으면, 보드가 다시 시작하면서 **3분 동안 블루투스 설정 모드**가 된다. 그동안 측정은 하지 않는다.
+
+1. 휴대폰에 Espressif의 **ESP BLE Provisioning** 앱 (App Store · Play 스토어)
+2. 앱에서 기기 추가 → QR 코드 대신 직접 찾기 → **`PROV_CARE_A`** (rx 1 · 2 · 3 = A · B · C)
+3. 코드(Proof of Possession) **`wificare`** → 집 Wi-Fi를 고르고 비밀번호 입력
+4. 연결에 성공하면 Wi-Fi가 저장되고 보드가 다시 시작해 블루투스를 끈 채 측정을 시작한다. 비밀번호가 틀리면 앱에서 다시 보내면 된다
+
+3분이 지나면 저장된 Wi-Fi로 다시 시도한다 (공유기가 잠깐 꺼졌던 경우). 설정 모드를 다시 띄우려면 전원을 껐다 켠다.
+블루투스는 설정할 때만 켜고 측정 중에는 쓰지 않는다 (같은 안테나를 나눠 쓰면 CSI 수집이 끊길 수 있어서).
+
+### USB로 설정 (대신 쓸 수 있음)
 
 USB로 PC에 꽂고 (monitor는 닫고) 일반 PowerShell에서 실행한다. 이름 · 비밀번호를 묻고, 저장 → 재부팅 → 연결 성공/실패를 한 줄로 알려준다.
 
@@ -37,7 +56,7 @@ csi-guard> wifi IT312-5G 비밀번호
 csi-guard> wifi "My WiFi" "pass word"     # 공백이 있으면 따옴표
 ```
 
-연결이 20초 안에 안 되면 `cannot join ... Type: wifi <ssid> <password>`가 찍힌다 (뒤에서 계속 재시도).
+연결이 20초 안에 안 되면 `cannot join ...`이 찍히고 블루투스 설정 모드로 다시 시작한다 (그동안에도 `wifi` 명령은 된다).
 
 ## 수신기 여러 대: 자기 응답만 · ping 속도 (재빌드 없음)
 
