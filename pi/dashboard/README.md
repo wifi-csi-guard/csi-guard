@@ -1,33 +1,41 @@
 # dashboard
 
-보호자용 웹 대시보드. 실시간 판정(`pi/detector/live.py`)을 함께 실행한다. 담당: 노승민
+WiFi Care 웹 대시보드. 실시간 판정(`pi/detector/live.py`)을 함께 실행한다. 담당: 노승민
+**설치 순서는 [`docs/SETUP.md`](../../docs/SETUP.md).**
 
 | 파일 | 역할 |
 |---|---|
 | `server.py` | 실시간 판정 + HTTP 서버(표준 라이브러리만, Pi에서 그대로 실행) |
-| `state.py` | 화면에 보여줄 상태 · 기록 · 수신기 통계, 낙상 알림과 재알림 방지(`AlertManager`) |
-| `static/index.html` | 화면 (외부 라이브러리 없음, 1초마다 `/api/state` 조회, 휴대폰 화면 대응, 다크 모드) |
-| `csi_preview.py` | 신호 탭용: 수신기별 최근 10초 진폭을 시간 · 서브캐리어로 묶어 작게 보냄 |
+| `state.py` | 화면에 보여줄 상태 · 기록 · 수신기 통계, 낙상 알림과 재알림 방지(`AlertManager`), 보호자 조치 저장 |
+| `devices.py` | 장치 등록(이름 · 공간), 빈 방 캘리브레이션(낙상 감지기 기준값으로 전달), 재실 / 퇴실 |
+| `notify.py` | 보호자 휴대폰 알림 (ntfy) |
 | `collect.py` | 화면에서 학습 데이터 수집 (`CollectController`). `pi.collect.record.Recorder`를 그대로 감싸서 CLI 수집과 같은 파일을 만든다 |
+| `csi_preview.py` | 신호 점검 화면용: 수신기별 최근 10초 진폭을 시간 · 서브캐리어로 묶어 작게 보냄 |
+| `static/index.html` | 화면 (1초마다 `/api/state` 조회, 휴대폰 화면 대응, 밝은 테마) |
+
+재학습 루프는 `pi/models/feature/learn.py` (세션 저장 · 보호자 조치 때 자동 실행).
 
 ## 실행
 ```
-python -m pi.models.deep.train          # 모델이 없으면 먼저 (약 1분)
-python -m pi.dashboard                  # http://<PC 또는 Pi IP>:8000  (상태 · 신호 · 수집 탭)
+python -m pi.dashboard                  # http://<PC 또는 Pi IP>:8000
 python -m pi.sim.fake_esp --wifall data/raw/wifall/WiFall --rx 1 2 3 --gap 0 --loop   # 하드웨어 없이 시험
 ```
 같은 공유기에 연결된 휴대폰 브라우저에서도 열 수 있다 (Windows는 TCP 8000 방화벽 허용 필요).
 
-## 화면 (탭 3개, 주소 끝 `#status` · `#signal` · `#collect`)
-낙상 알림 배너(확인 누르면 사라짐)는 모든 탭 위에 뜬다.
+## 화면 (왼쪽 메뉴, 주소 끝 `#status` 등)
+낙상 알림 팝업(응급 확인 / 오탐지)은 모든 화면 위에 뜬다.
 
-| 탭 | 누가 | 내용 |
+| 화면 | 주소 | 내용 |
 |---|---|---|
-| **상태** | 보호자 · 시연 | 판정된 상태를 그린 졸라맨(빈 방 · 서 있음 · 걷기 · 쓰러짐 → 누움) · 상태와 지속 시간 · 수신기 연결 점 · **실시간 움직임 그래프**(최근 20초, 수신기별 선, 0.5초마다 갱신). 졸라맨은 **판정 결과를 그림으로 표시**한 것이고 실제 자세를 추적하지 않는다 |
-| **신호** | 점검 · 개발 | 수신기마다 최근 10초 진폭 히트맵(시간 × 서브캐리어 묶음) + 움직임 지수(0 ~ 0.3, `csi_live.py`와 같은 식) · 수신기 표(속도 · 손실 · RSSI · 서브캐리어 수 · 판정) · 판정 확률 · 기록 |
-| **수집** | 수집 진행자 · 휴대폰 든 수행자 | 시작 전 점검(3대 연결 · 속도 · 손실) · 수집 폼 · 녹화 중 큰 라벨 버튼 · 최근 세션 |
+| 실시간 관제 | `#status` | 현재 상태 · 재실 · 수신기 · 오늘 낙상 알림 · 실시간 모델, 판정 그림, 실시간 움직임 그래프 |
+| 기록 | `#alerts` | 낙상 기록과 보호자 조치(나중에 고칠 수 있음), 전체 이벤트 타임라인(종류별 필터) |
+| 장치 설정 | `#devices` | 수신 통계, 장치 표 · 상세, 장치 추가 → 60초 빈 방 캘리브레이션 |
+| 알림 설정 | `#notify` | ntfy 토픽 · 테스트 알림, 휴대폰 알림 미리보기, 발송 기록 |
+| 신호 점검 | `#signal` | 수신기별 진폭 히트맵 + 움직임 지수, 수신기 표 |
+| 데이터 수집 | `#collect` | 아래 "데이터 수집" |
+| 모델 학습 | `#model` | 교차검증 성능, 학습 곡선, 모델 버전 기록, 지금 학습 · 자동 학습 |
 
-신호 탭은 대시보드가 UDP 5005를 잡은 채로 신호를 보여 주므로, 대시보드를 켠 동안 `csi_live.py --udp`를 따로 켤 필요가 없다 (둘은 같은 포트라 동시에 못 켠다).
+신호 점검 화면은 대시보드가 UDP 5005를 잡은 채로 신호를 보여 주므로, 대시보드를 켠 동안 `csi_live.py --udp`를 따로 켤 필요가 없다 (둘은 같은 포트라 동시에 못 켠다).
 
 ## 데이터 수집 (수집 탭)
 
@@ -54,7 +62,12 @@ Drive 폴더는 `X:\내 드라이브\csi-guard-data`(또는 `My Drive`)를 자�
 |---|---|
 | `GET /api/state` | 현재 스냅샷(JSON). 수집 상태는 `collect` |
 | `GET /api/csi` | 수신기별 최근 진폭(20Hz · 서브캐리어 최대 48묶음, base64 바이트)과 움직임 지수. `?seconds=2~30`(기본 10), `?img=0`이면 움직임 지수만. 신호 탭(10초)과 상태 탭(20초, `img=0`)이 0.5초마다 읽는다 |
-| `POST /api/ack` | 낙상 알림 확인 |
+| `POST /api/ack` | `{action: "confirmed" \| "false_alarm" \| null, id?}` 보호자 조치. `data/processed/detections.jsonl`에 사건 특징과 함께 저장 → 재학습 |
+| `GET/POST /api/notify` | ntfy 토픽 조회 · `{topic}` 저장 · `{new: true}` 생성. `POST /api/notify/test` 테스트 알림 |
+| `POST /api/devices/add` | `{rx_id, name, room}` 등록하고 바로 빈 방 캘리브레이션 |
+| `POST /api/devices/calibrate` | `{rx_id \| null}` 한 대 또는 등록된 전부 캘리브레이션 |
+| `POST /api/devices/remove` | `{rx_id}` |
+| `POST /api/learn` | 지금 재학습. `POST /api/learn/auto` `{on}` 자동 재학습 켜기 / 끄기 |
 | `POST /api/collect/start` | `{session, subject, layout, band, condition, note, plan}` → 수집 시작. 잘못된 입력 400, 이미 수집 중이거나 같은 세션 폴더가 있으면 409 |
 | `POST /api/collect/label` | `{"label": "empty" \| "moving" \| "still" \| "fall" \| null}` |
 | `POST /api/collect/stop` | 저장하고 결과(길이 · 패킷 수 · 수신기 · 라벨 · 경로) 반환 |
@@ -63,4 +76,5 @@ Drive 폴더는 `X:\내 드라이브\csi-guard-data`(또는 `My Drive`)를 자�
 
 ## 알림
 - 확정 상태가 낙상이 되면 알림 1회, `alert_cooldown_s`(60초) 안에는 다시 알리지 않음
-- 알림 수단은 `DashboardState(notifiers=[...])`에 함수로 추가 (지금은 콘솔 출력). 보호자 알림 수단(메신저 · 문자 등)이 정해지면 여기에 붙인다
+- 알림 수단은 `DashboardState(notifiers=[...])`: 콘솔 출력 + 보호자 휴대폰(ntfy, `notify.py`). 토픽은 `data/processed/notify.json`
+- 전송 실패는 3번 다시 시도하고, 그래도 실패하면 기록에 "휴대폰 알림 실패"로 남긴다
