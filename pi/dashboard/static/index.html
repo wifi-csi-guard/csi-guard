@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CSI Guard</title>
+<title>WaveCare</title>
 <style>
   :root {
     --bg: #f4f5f7; --card: #ffffff; --text: #1d2026; --muted: #6b7280; --line: #e3e6ea;
@@ -15,17 +15,38 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
-         background: var(--bg); color: var(--text); }
-  header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; flex-wrap: wrap;
-           max-width: 1080px; margin: 0 auto; }
-  header h1 { font-size: 18px; margin: 0 8px 0 0; }
-  nav { display: flex; gap: 4px; background: var(--line); border-radius: 3px; padding: 3px; }
-  nav a { padding: 6px 14px; border-radius: 3px; font-size: 14px; font-weight: 600; color: var(--muted);
-          text-decoration: none; }
-  nav a.on { background: var(--card); color: var(--text); }
-  #conn { margin-left: auto; font-size: 13px; color: var(--muted); }
+         background: var(--bg); color: var(--text);
+         display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 100vh; }
+  /* left: one item per screen, each with a live one-line status */
+  aside { background: var(--card); border-right: 1px solid var(--line); padding: 18px 12px;
+          position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 6px; }
+  aside h1 { font-size: 19px; margin: 0 10px 14px; }
+  nav { display: flex; flex-direction: column; gap: 4px; }
+  nav a { display: grid; grid-template-columns: 12px 1fr; column-gap: 10px; align-items: center;
+          padding: 11px 12px; border-radius: 3px; text-decoration: none; color: var(--text); border-left: 4px solid transparent; }
+  nav a:hover { background: var(--bg); }
+  nav a.on { background: var(--bg); border-left-color: var(--accent); }
+  nav a i { width: 12px; height: 12px; border-radius: 50%; background: var(--c, var(--unknown)); grid-row: span 2; }
+  nav a b { font-size: 15px; }
+  nav a small { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  nav a small.hot { color: var(--fall); font-weight: 700; }
+  #conn { margin: auto 10px 0; font-size: 13px; color: var(--muted); }
   #conn.bad { color: var(--down); font-weight: 600; }
-  main { max-width: 1080px; margin: 0 auto; padding: 0 16px 24px; }
+  main { padding: 20px 24px 28px; max-width: 1200px; width: 100%; }
+  #pageTitle { font-size: 22px; margin: 0 0 14px; }
+  @media (max-width: 760px) {  /* phone: the sidebar becomes a scrollable top bar */
+    body { display: block; }
+    aside { height: auto; flex-direction: row; align-items: center; border-right: 0; border-bottom: 1px solid var(--line);
+            padding: 6px 8px; overflow-x: auto; z-index: 1; scrollbar-width: none; }
+    aside h1, #pageTitle { display: none; }
+    nav { flex-direction: row; }
+    nav a { padding: 8px 10px; border-left: 0; border-bottom: 3px solid transparent; white-space: nowrap; }
+    nav a small { display: none; }  /* the dot carries the status on a phone */
+    nav a i { grid-row: auto; }
+    nav a.on { border-bottom-color: var(--accent); }
+    #conn { margin: 0 0 0 auto; white-space: nowrap; }
+    main { padding: 12px 16px 24px; }
+  }
   .tab { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
   .tab[hidden] { display: none; }
   @media (min-width: 760px) { .two { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } .wide { grid-column: 1 / -1; } }
@@ -180,16 +201,18 @@
 </style>
 </head>
 <body>
-<header>
-  <h1>CSI Guard</h1>
+<aside>
+  <h1>WaveCare <small style="display:block;font-size:12px;font-weight:400;color:var(--muted)">Wi-Fi 낙상 감지</small></h1>
   <nav>
-    <a href="#status" data-tab="status">상태</a>
-    <a href="#signal" data-tab="signal">신호</a>
-    <a href="#collect" data-tab="collect">수집</a>
+    <a href="#status" data-tab="status"><i id="nStatusDot"></i><b>상태</b><small id="nStatus">신호 없음</small></a>
+    <a href="#alerts" data-tab="alerts"><i id="nAlertsDot"></i><b>낙상 기록 · 알림</b><small id="nAlerts">기록 없음</small></a>
+    <a href="#signal" data-tab="signal"><i id="nSignalDot"></i><b>신호</b><small id="nSignal">수신기 0/3</small></a>
+    <a href="#collect" data-tab="collect"><i id="nCollectDot"></i><b>데이터 수집</b><small id="nCollect">대기</small></a>
   </nav>
   <span id="conn"></span>
-</header>
+</aside>
 <main>
+  <h2 id="pageTitle"></h2>
   <div id="alert" role="alert">
     <div><strong>낙상 감지</strong><div id="alertMeta"></div></div>
     <div class="alertbtns"><button id="ackOk">응급 확인</button><button id="ackFalse" class="ghost">오탐지</button></div>
@@ -232,6 +255,11 @@
         <h2>기록</h2>
         <ul id="events"><li class="empty-note">기록 없음</li></ul>
       </div>
+    </div>
+  </section>
+
+  <!-- ② 낙상 기록 · 보호자 알림 -->
+  <section class="tab two" id="tab-alerts" hidden>
       <div class="card">
         <h2>낙상 감지 기록</h2>
         <table class="tbl"><thead><tr><th>번호</th><th>시각</th><th>신뢰도</th><th>보호자 조치</th></tr></thead>
@@ -245,7 +273,6 @@
           <button class="btn small" id="ntfyTest">테스트 알림</button></div>
         <div id="ntfyInfo" class="empty-note"></div>
       </div>
-    </div>
   </section>
 
   <!-- ③ 수집 -->
@@ -354,11 +381,13 @@ const $ = id => document.getElementById(id);
 let last = null;  // latest /api/state
 
 // ---------- tabs ----------
+const TABS = { status: "현재 상태", alerts: "낙상 기록 · 보호자 알림", signal: "신호 점검", collect: "데이터 수집" };
 let tab = "status";
 function applyTab() {
-  tab = ["status", "signal", "collect"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "status";
-  for (const t of ["status", "signal", "collect"]) $("tab-" + t).hidden = t !== tab;
+  tab = location.hash.slice(1) in TABS ? location.hash.slice(1) : "status";
+  for (const t in TABS) $("tab-" + t).hidden = t !== tab;
   for (const a of document.querySelectorAll("nav a")) a.classList.toggle("on", a.dataset.tab === tab);
+  $("pageTitle").textContent = TABS[tab];
   if (last) render(last);
   pollCsi();
 }
@@ -849,7 +878,27 @@ function renderGuide(p) {
 }
 
 // ---------- polling ----------
+// sidebar: every screen's one-line status, refreshed on every poll whichever screen is open
+function nav(id, text, c, hot = false) {
+  $("n" + id).textContent = text; $("n" + id).classList.toggle("hot", hot);
+  $("n" + id + "Dot").style.setProperty("--c", c);
+}
+function renderNav(d) {
+  nav("Status", d.state ? `${name(d.state)} · ${fmtDur(d.since || 0)}째` : "신호 없음",
+      d.state ? color(d.state) : "var(--unknown)", d.state === "fall");
+  const recs = d.detections || [], open = recs.filter(r => !r.action).length;
+  nav("Alerts", d.alert ? "낙상 감지! 확인 필요" : open ? `미처리 ${open}건` : recs.length ? `기록 ${recs.length}건 · 모두 처리` : "기록 없음",
+      d.alert || open ? "var(--fall)" : "var(--ok)", !!(d.alert || open));
+  const on = d.receivers.filter(r => r.connected).length;
+  nav("Signal", `수신기 ${on}/3` + (on ? ` · ${Math.round(Math.min(...d.receivers.filter(r => r.connected).map(r => r.rate)))}/s` : ""),
+      on >= 3 ? "var(--ok)" : "var(--down)", on < 3);
+  const c = d.collect;
+  nav("Collect", !c ? "사용 안 함" : c.recording ? `기록 중 · ${c.session} · ${fmtT(c.elapsed_s)}` : "대기",
+      c?.recording ? "var(--fall)" : "var(--unknown)");
+}
+
 function render(d) {
+  renderNav(d);
   renderAlert(d);
   if (tab === "status") renderStatus(d);
   if (tab === "signal") renderSignalStats(d);

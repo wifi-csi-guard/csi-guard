@@ -69,7 +69,7 @@ def test_http_endpoints():
     base = f"http://127.0.0.1:{httpd.server_address[1]}"
     try:
         page = urllib.request.urlopen(base + "/").read().decode("utf-8")
-        assert "CSI Guard" in page
+        assert "WaveCare" in page
         state = json.loads(urllib.request.urlopen(base + "/api/state").read().decode("utf-8"))
         assert state["state"] == "fall" and state["alert"]["text"] == "낙상 감지"
         urllib.request.urlopen(urllib.request.Request(base + "/api/ack", method="POST"))

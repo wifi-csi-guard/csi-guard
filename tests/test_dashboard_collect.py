@@ -121,7 +121,7 @@ def test_http_collect_endpoints(tmp_path):
         assert post("/api/collect/label", {"label": "fall"}) == (200, {})
         snap = json.loads(urllib.request.urlopen(base + "/api/state?t=1").read())  # a query string is ignored
         assert snap["collect"]["recording"] and snap["collect"]["label"] == "fall"
-        assert "CSI Guard" in urllib.request.urlopen(base + "/?v=2").read().decode("utf-8")
+        assert "WaveCare" in urllib.request.urlopen(base + "/?v=2").read().decode("utf-8")
         assert json.loads(urllib.request.urlopen(base + "/api/csi").read()) == {"rx": {}}  # no detector attached
         assert any("수집 시작" in e["text"] for e in snap["events"])
         status, saved = post("/api/collect/stop", {})
