@@ -1015,7 +1015,12 @@ let guideLoaded = false;
 async function loadGuide() {
   if (guideLoaded) return;
   try {
-    const md = await (await fetch("/api/guide", { cache: "no-store" })).text();
+    const r = await fetch("/api/guide", { cache: "no-store" });
+    if (!r.ok) {  // a dashboard started before the guide existed serves the new page but not /api/guide
+      $("guideBody").innerHTML = '<p class="empty-note">가이드를 불러오지 못했습니다. 대시보드를 재시작하세요 (Ctrl+C 후 다시 실행)</p>';
+      return;
+    }
+    const md = await r.text();
     $("guideBody").innerHTML = mdToHtml(md.replace(/^# .*\n/, ""));  // the page title already says it
     guideLoaded = true;
   } catch (e) { $("guideBody").innerHTML = '<p class="empty-note">가이드를 불러오지 못했습니다</p>'; }
