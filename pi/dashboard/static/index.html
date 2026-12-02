@@ -3,46 +3,81 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CSI Guard</title>
+<title>WiFi Care</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
 <style>
   :root {
-    --bg: #f4f5f7; --card: #ffffff; --text: #1d2026; --muted: #6b7280; --line: #e3e6ea;
-    --empty: #9aa1ab; --moving: #2f7de1; --still: #2e9e6a; --fall: #d93a3a; --daily: #2f7de1; --unknown: #c3c8cf;
-    --ok: #2e9e6a; --down: #d93a3a; --accent: #2f7de1;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #14161a; --card: #1e2127; --text: #e8eaed; --muted: #9aa1ab; --line: #2c3038; --unknown: #4a4f58; }
+    color-scheme: light;
+    --bg: #f4f6fa; --card: #ffffff; --text: #0f172a; --muted: #64748b; --line: #e6eaf0;
+    --empty: #94a3b8; --moving: #3b6cf6; --still: #12a37a; --fall: #e5484d; --daily: #3b6cf6; --unknown: #cbd5e1;
+    --ok: #12a37a; --down: #e5484d; --accent: #3b6cf6; --accent-strong: #2a54d4; --accent-soft: #eaf0ff; --warn: #f08c00;
   }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
-         background: var(--bg); color: var(--text); }
-  header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; flex-wrap: wrap;
-           max-width: 1080px; margin: 0 auto; }
-  header h1 { font-size: 18px; margin: 0 8px 0 0; }
-  nav { display: flex; gap: 4px; background: var(--line); border-radius: 3px; padding: 3px; }
-  nav a { padding: 6px 14px; border-radius: 3px; font-size: 14px; font-weight: 600; color: var(--muted);
-          text-decoration: none; }
-  nav a.on { background: var(--card); color: var(--text); }
-  #conn { margin-left: auto; font-size: 13px; color: var(--muted); }
+         background: var(--bg); color: var(--text);
+         display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 100vh; }
+  /* left: one item per screen, each with a live one-line status */
+  aside { background: var(--card); border-right: 1px solid var(--line); padding: 18px 12px;
+          position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 6px; }
+  .brand { display: flex; align-items: center; gap: 10px; margin: 0 10px 14px; }
+  .tchip::before { width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--unknown)); flex-shrink: 0; }
+  aside h1 { font-size: 19px; margin: 0; }
+  .navgroup { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--muted); margin: 12px 12px 2px; }
+  .topbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .topbar h2 { margin-right: 6px; }
+  .tchip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; padding: 4px 10px;
+           border-radius: 8px; border: 1px solid var(--line); background: var(--card); }
+  .tchip::before { content: ""; }
+  .clock { margin-left: auto; text-align: right; line-height: 1.2; }
+  .clock small { display: block; font-size: 11px; color: var(--muted); }
+  .clock b { font-variant-numeric: tabular-nums; font-size: 14px; }
+  nav { display: flex; flex-direction: column; gap: 4px; }
+  nav a { display: grid; grid-template-columns: 12px 1fr; column-gap: 10px; align-items: center;
+          padding: 11px 12px; border-radius: 8px; text-decoration: none; color: var(--text); border-left: 4px solid transparent; }
+  nav a:hover { background: var(--bg); }
+  nav a.on { background: var(--bg); border-left-color: var(--accent); }
+  nav a i { width: 12px; height: 12px; border-radius: 50%; background: var(--c, var(--unknown)); grid-row: span 2; }
+  nav a b { font-size: 15px; }
+  nav a small { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  nav a small.hot { color: var(--fall); font-weight: 700; }
+  #conn { display: block; font-size: 12px; color: var(--muted); }
   #conn.bad { color: var(--down); font-weight: 600; }
-  main { max-width: 1080px; margin: 0 auto; padding: 0 16px 24px; }
+  main { padding: 20px 24px 28px; max-width: 1200px; width: 100%; }
+  #pageTitle { font-size: 22px; margin: 0; }
+  @media (max-width: 760px) {  /* phone: the sidebar becomes a scrollable top bar */
+    body { display: block; }
+    aside { height: auto; flex-direction: row; align-items: center; border-right: 0; border-bottom: 1px solid var(--line);
+            padding: 6px 8px; overflow-x: auto; z-index: 1; scrollbar-width: none; }
+    .brand, .navgroup, #pageTitle, .clock small { display: none; }
+    nav { flex-direction: row; }
+    nav a { padding: 8px 10px; border-left: 0; border-bottom: 3px solid transparent; white-space: nowrap; }
+    nav a small { display: none; }  /* the dot carries the status on a phone */
+    nav a i { grid-row: auto; }
+    nav a.on { border-bottom-color: var(--accent); }
+    main { padding: 12px 16px 24px; }
+  }
   .tab { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
   .tab[hidden] { display: none; }
   @media (min-width: 760px) { .two { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } .wide { grid-column: 1 / -1; } }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: 16px; min-width: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px; min-width: 0; }
   .card h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 10px; }
   .empty-note { color: var(--muted); font-size: 14px; }
   .axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; }
   .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 8px; }
-  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 8px; margin-right: 4px; vertical-align: -1px; }
 
   /* alert */
-  #alert { display: none; background: var(--fall); color: #fff; border-radius: 3px; padding: 14px 16px;
+  #alert { display: none; background: var(--fall); color: #fff; border-radius: 8px; padding: 14px 16px;
            align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
   #alert.on { display: flex; animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .75; } }
   #alert strong { font-size: 20px; }
-  #alert button { background: #fff; color: var(--fall); border: 0; border-radius: 3px; padding: 10px 16px;
+  .alertbtns { display: flex; gap: 8px; flex-shrink: 0; }
+  #alert button.ghost { background: transparent; color: #fff; border: 1px solid #fff; }
+  .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .tbl th, .tbl td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  #ntfyTopic { font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
+  #alert button { background: #fff; color: var(--fall); border: 0; border-radius: 8px; padding: 10px 16px;
                   font-weight: 700; font-size: 15px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
 
   /* status tab */
@@ -52,32 +87,128 @@
   #figure .body { stroke-width: 7; stroke-linecap: round; fill: none; }
   #stateName { font-size: 52px; font-weight: 800; margin: 0; line-height: 1.1; }
   #stateMeta { color: var(--muted); font-size: 16px; margin-top: 6px; }
-  #rxDots { margin-top: 14px; display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
-  #rxDots span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%;
-                         margin-right: 5px; background: var(--c); vertical-align: 0; }
-  #live { width: 100%; height: 180px; display: block; border-radius: 3px; background: var(--bg); }
+  #live { width: 100%; height: 180px; display: block; border-radius: 8px; background: var(--bg); }
 
   /* signal tab */
   #rxCards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
   .rxcard h3 { margin: 0 0 4px; font-size: 15px; }
   .rxcard .meta { font-size: 12px; color: var(--muted); margin-bottom: 8px; font-variant-numeric: tabular-nums; }
-  .rxcard canvas { width: 100%; display: block; border-radius: 3px; background: var(--line); image-rendering: pixelated; }
+  .rxcard canvas { width: 100%; display: block; border-radius: 8px; background: var(--line); image-rendering: pixelated; }
   .rxcard canvas.heat { height: 140px; }
   .rxcard canvas.motion { height: 50px; margin-top: 6px; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   th, td { text-align: left; padding: 7px 4px; border-bottom: 1px solid var(--line); }
   th { color: var(--muted); font-weight: 600; font-size: 12px; }
   td.num { font-variant-numeric: tabular-nums; }
-  .pill { font-size: 12px; padding: 2px 8px; border-radius: 3px; color: #fff; }
+  .pill { font-size: 12px; padding: 2px 8px; border-radius: 8px; color: #fff; }
   .scroll { overflow-x: auto; }
   .bar { display: grid; grid-template-columns: 56px 1fr 44px; align-items: center; gap: 8px; margin: 6px 0; font-size: 14px; }
-  .bar .track { height: 10px; background: var(--line); border-radius: 3px; overflow: hidden; }
-  .bar .fill { height: 100%; border-radius: 3px; transition: width .4s; }
+  .bar .track { height: 10px; background: var(--line); border-radius: 8px; overflow: hidden; }
+  .bar .fill { height: 100%; border-radius: 8px; transition: width .4s; }
   .bar .pct { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
-  #events { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow-y: auto; font-size: 14px; }
+  #events { list-style: none; margin: 0; padding: 0; max-height: 70vh; overflow-y: auto; font-size: 14px; }
   #events li { padding: 6px 0; border-bottom: 1px solid var(--line); display: flex; gap: 10px; }
   #events time { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 56px; }
   #events li.alert { color: var(--fall); font-weight: 700; }
+
+  /* device settings */
+  .kvgrid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-bottom: 10px; }
+  .kv { margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; display: grid;
+        grid-template-columns: 1fr auto; gap: 5px 10px; font-size: 13px; }
+  .kv dt.head { grid-column: 1 / -1; font-weight: 700; color: var(--muted); font-size: 12px; margin-bottom: 2px; }
+  .kv dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .on-dot::before { content: "● "; color: var(--ok); }
+  .off-dot::before { content: "● "; color: var(--muted); }
+  .devgrid { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 1000px) { .devgrid { grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr); } }
+  .cardhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .cardhead h2 { margin: 0; }
+  .cardhead .btn.small { margin: 0; }
+  .tbl.dev tr[data-rx] { cursor: pointer; }
+  .tbl.dev tr.sel { background: var(--bg); }
+  .st { font-size: 12px; font-weight: 700; color: var(--c); white-space: nowrap; }
+  .st::before { content: "● "; }
+  .addform { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .addform h3, #devDetail h3 { margin: 0 0 10px; font-size: 16px; }
+  .addform .btn { margin-top: 10px; }
+  .devsub { font-size: 12px; color: var(--muted); margin: -6px 0 12px; word-break: break-all; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tile { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .tile small { display: block; font-size: 11px; color: var(--muted); }
+  .tile b { font-size: 16px; font-variant-numeric: tabular-nums; }
+  .tile b.bad { color: var(--fall); }
+  .calbox { margin-top: 12px; border: 2px solid var(--warn); border-radius: 8px; padding: 12px; text-align: center; }
+  .calbox small { display: block; font-size: 12px; color: var(--muted); }
+  .calbox b { display: block; font-size: 30px; color: var(--warn); font-variant-numeric: tabular-nums; margin: 4px 0; }
+  .calbox .progress div { height: 100%; background: var(--warn); transition: width .3s; }
+  .calbox.done { border-color: var(--line); text-align: left; font-size: 13px; }
+  .devbtns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .btn.danger { background: transparent; color: var(--fall); border: 1px solid var(--fall); }
+
+  /* KPI cards (model page, live page) */
+  .kpis { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px;
+         box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 2px 8px rgba(15, 23, 42, .04); display: grid; gap: 4px; }
+  .kpi small { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+  .kpi b { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .kpi span { font-size: 12.5px; color: var(--muted); }
+  .kpi.good b { color: var(--ok); }
+  .kpi.bad b { color: var(--fall); }
+  #mCurve { width: 100%; height: auto; display: block; }
+  .steps { margin: 0 0 14px; padding-left: 20px; display: grid; gap: 10px; font-size: 14px; }
+  .steps b { display: block; }
+  .steps span { color: var(--muted); font-size: 13px; }
+  .switch { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+
+  /* collect setup: compact */
+  .form2.two-col { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .plancards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  @media (max-width: 560px) { .plancards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .plancards button { padding: 12px 14px; }
+  .more { margin-top: 16px; }
+  .more summary { cursor: pointer; font-size: 14px; font-weight: 700; color: var(--muted); }
+  .more .form2 { margin-top: 10px; }
+  .form2 .wide2 { grid-column: span 2; }
+
+  /* event timeline */
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; }
+  .filters button { font: inherit; font-size: 13px; font-weight: 600; border: 1px solid var(--line); background: #fff;
+                    color: #475569; border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+  .filters button span { color: var(--muted); font-weight: 500; margin-left: 2px; }
+  .filters button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .filters button.on span { color: #dbe5ff; }
+  #events li { display: grid; grid-template-columns: 64px 92px 1fr; align-items: center; gap: 10px; }
+  #events li.empty-note { display: block; }
+  .kind { justify-self: start; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; color: var(--c);
+          background: color-mix(in srgb, var(--c) 12%, #fff); white-space: nowrap; }
+  #events li.alert { font-weight: 700; }
+  #events li.alert span:last-child { color: var(--fall); }
+  /* phone preview */
+  .phone { margin: 4px auto 12px; width: 260px; height: 300px; border-radius: 34px; padding: 34px 12px 12px; position: relative;
+           background: linear-gradient(160deg, #1e293b, #334155); box-shadow: 0 10px 30px rgba(15, 23, 42, .25); }
+  .phone .notch { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: 80px; height: 14px;
+                  border-radius: 999px; background: #0f172a; }
+  .notif { background: rgba(255, 255, 255, .96); border-radius: 16px; padding: 10px 12px; font-size: 13px; color: #0f172a; }
+  .notif .nhead { display: flex; justify-content: space-between; font-size: 11px; color: #64748b; margin-bottom: 4px; }
+  .notif .napp { font-weight: 700; color: #317f6f; }
+  .notif p { margin: 3px 0 0; color: #334155; }
+
+  /* installation guide */
+  .guide { max-width: 900px; padding: 28px 34px; line-height: 1.75; font-size: 15px; }
+  .card.guide h2 { font-size: 21px; font-weight: 800; color: var(--text); margin: 34px 0 12px; padding-top: 18px; border-top: 1px solid var(--line); }
+  .card.guide h2:first-of-type { border-top: 0; padding-top: 0; margin-top: 18px; }
+  .guide h3 { font-size: 16.5px; margin: 26px 0 8px; }
+  .guide p { margin: 8px 0; }
+  .guide ol, .guide ul { padding-left: 22px; margin: 8px 0; }
+  .guide li { margin: 4px 0; }
+  .guide li > p { margin: 2px 0; }
+  .guide code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; background: #f1f5f9; padding: 1px 6px; border-radius: 6px; }
+  .guide pre { background: #0f172a; color: #e2e8f0; border-radius: 12px; padding: 14px 16px; overflow-x: auto; margin: 10px 0; }
+  .guide pre code { background: none; padding: 0; color: inherit; font-size: 13px; line-height: 1.6; }
+  .guide .scroll { margin: 10px 0; }
+  .guide a.anchor { color: var(--accent); text-decoration: none; font-weight: 600; }
+  .guide a.anchor:hover { text-decoration: underline; }
+  @media (max-width: 760px) { .guide { padding: 18px 16px; } }
 
   /* collect tab */
   .check { list-style: none; padding: 0; margin: 0; font-size: 14px; }
@@ -88,9 +219,9 @@
   .form { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
   .form input, .form select, .form textarea { font: inherit; font-size: 14px; color: var(--text); background: var(--bg);
-    border: 1px solid var(--line); border-radius: 3px; padding: 7px 8px; }
+    border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; }
   .form .full { grid-column: 1 / -1; }
-  .btn { font: inherit; font-weight: 700; border: 0; border-radius: 3px; padding: 10px 16px; cursor: pointer;
+  .btn { font: inherit; font-weight: 700; border: 0; border-radius: 8px; padding: 10px 16px; cursor: pointer;
          background: var(--accent); color: #fff; }
   .btn.stop { background: var(--muted); }
   .btn.small { padding: 6px 12px; font-size: 13px; margin-top: 6px; }
@@ -99,25 +230,25 @@
   .sect:first-child { padding-top: 4px; }
   .sect-title { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 800; margin-bottom: 12px; }
   .chips { display: flex; gap: 8px; flex-wrap: wrap; }
-  .chip { padding: 8px 12px; border-radius: 3px; font-size: 15px; font-weight: 700; }
+  .chip { padding: 8px 12px; border-radius: 8px; font-size: 15px; font-weight: 700; }
   .chip.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
   .chip.bad { background: color-mix(in srgb, var(--down) 15%, transparent); color: var(--down); }
   .form2 { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .setup2 { display: grid; gap: 16px; align-items: start; }
   @media (min-width: 760px) { .form2 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   @media (min-width: 760px) { .setup2 { grid-template-columns: minmax(0, 1fr) 340px; } }
-  .layoutfig { margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 3px; background: var(--bg); }
+  .layoutfig { margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
   .layoutfig figcaption { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
   .layoutfig svg { display: block; width: 100%; height: auto; }
   .form2 label, .note { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 700; }
   .form2 small { font-size: 12px; font-weight: 400; color: var(--muted); }
   .form2 input, .form2 select, .note input { font: inherit; font-size: 16px; font-weight: 400; color: var(--text);
-    background: var(--bg); border: 1px solid var(--line); border-radius: 3px; padding: 10px; }
+    background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
   .note { margin-top: 12px; }
   .field-title { font-size: 14px; font-weight: 700; margin: 14px 0 6px; }
   .seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
   .seg button, .plancards button { font: inherit; border: 2px solid var(--line); background: var(--bg); color: var(--text);
-    border-radius: 3px; padding: 10px 6px; cursor: pointer; font-size: 15px; font-weight: 700; }
+    border-radius: 8px; padding: 10px 6px; cursor: pointer; font-size: 15px; font-weight: 700; }
   .seg button.on, .plancards button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
   .plancards { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .plancards button { text-align: left; padding: 12px; }
@@ -125,27 +256,27 @@
   .plancards b { float: right; font-size: 13px; color: var(--accent); }
   #colSetup.locked .gated { opacity: .35; pointer-events: none; }
   .btn:disabled { background: var(--unknown); cursor: not-allowed; }
-  .btn.big { display: block; width: 100%; font-size: 20px; padding: 16px; margin-top: 16px; border-radius: 3px; }
+  .btn.big { display: block; width: 100%; font-size: 20px; padding: 16px; margin-top: 16px; border-radius: 8px; }
   .row.center { justify-content: center; font-size: 14px; color: var(--muted); gap: 18px; }
   #planTotal { font-weight: 700; color: var(--text); margin-left: 6px; }
   #planPreview { margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; }
   #planPreview .arr { color: var(--muted); }
-  .pchip { padding: 4px 9px; border-radius: 3px; font-weight: 700; color: var(--c);
+  .pchip { padding: 4px 9px; border-radius: 8px; font-weight: 700; color: var(--c);
            background: color-mix(in srgb, var(--c) 14%, transparent); white-space: nowrap; }
   .pchip b { font-weight: 400; margin-left: 3px; }
   .prep { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 6px;
-          border: 1.5px dashed var(--line); border-radius: 3px; }
+          border: 1.5px dashed var(--line); border-radius: 8px; }
   .prep .times { font-weight: 800; margin-left: 2px; }
   #planTotal { margin-left: auto; color: var(--muted); }
   .planrow { display: grid; grid-template-columns: 1.6em 1fr 90px 32px; gap: 6px; align-items: center; margin-top: 6px; }
   .planrow span { color: var(--muted); font-size: 13px; text-align: right; }
   .planrow select, .planrow input { font: inherit; font-size: 14px; color: var(--text); background: var(--bg);
-    border: 1px solid var(--line); border-radius: 3px; padding: 6px; }
-  .planrow button { border: 0; background: var(--line); border-radius: 3px; height: 32px; cursor: pointer; color: var(--text); }
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px; }
+  .planrow button { border: 0; background: var(--line); border-radius: 8px; height: 32px; cursor: pointer; color: var(--text); }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
   .warn { color: var(--fall); font-size: 13px; }
   .runhead { display: flex; justify-content: space-between; color: var(--muted); font-size: 14px; }
-  #guide { margin-top: 10px; border-radius: 3px; padding: 18px; background: var(--bg); border-left: 8px solid var(--gc, var(--muted));
+  #guide { margin-top: 10px; border-radius: 8px; padding: 18px; background: var(--bg); border-left: 8px solid var(--gc, var(--muted));
            display: grid; grid-template-columns: 1fr auto; grid-template-areas: "tag count" "now count" "detail count"; gap: 2px 16px; }
   #guide.urgent { animation: pulse 0.8s ease-in-out infinite; }
   .gtag { grid-area: tag; font-size: 13px; font-weight: 700; color: var(--gc, var(--muted)); }
@@ -156,48 +287,143 @@
   @media (max-width: 560px) { #gNow { font-size: 26px; } #gCount { font-size: 42px; } }
   #gNext { margin-top: 10px; font-size: 16px; min-height: 22px; }
   #gNext.soon { font-weight: 800; color: var(--fall); }
-  .progress { height: 6px; background: var(--line); border-radius: 3px; margin-top: 10px; overflow: hidden; }
+  .progress { height: 6px; background: var(--line); border-radius: 8px; margin-top: 10px; overflow: hidden; }
   #gBar { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
   #gSteps { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
-  #gSteps span { font-size: 11px; padding: 2px 6px; border-radius: 3px; background: var(--line); color: var(--muted); }
+  #gSteps span { font-size: 11px; padding: 2px 6px; border-radius: 8px; background: var(--line); color: var(--muted); }
   #gSteps span.done { opacity: .45; }
   #gSteps span.now { color: #fff; font-weight: 700; }
   .labelnote { margin-top: 14px; font-size: 13px; color: var(--muted); }
   #colRx { color: var(--muted); font-size: 13px; margin-top: 8px; font-variant-numeric: tabular-nums; }
   .labels { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 12px; }
-  .labels button { font: inherit; font-size: 18px; font-weight: 800; color: #fff; border: 0; border-radius: 3px;
+  .labels button { font: inherit; font-size: 18px; font-weight: 800; color: #fff; border: 0; border-radius: 8px;
                    padding: 18px 8px; cursor: pointer; opacity: .55; }
   .labels button.on { opacity: 1; outline: 3px solid var(--text); }
   .labels small { display: block; font-size: 11px; font-weight: 500; opacity: .85; }
   #colWhere { font-size: 13px; margin-bottom: 8px; word-break: break-all; }
   #colWhere.bad { color: var(--fall); font-weight: 700; }
   #colRecent { font-size: 13px; margin: 0; padding-left: 18px; color: var(--muted); }
+
+  /* ---------- light theme polish (overrides the base rules above) ---------- */
+  nav a { display: flex !important; align-items: center; gap: 12px; color: #475569 !important; }
+  nav a svg { width: 19px; height: 19px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.9;
+              stroke-linecap: round; stroke-linejoin: round; }
+  nav a.on { color: var(--accent) !important; }
+  nav a b { color: inherit !important; flex: 1; }
+  nav a i { display: none; width: 8px !important; height: 8px !important; border-radius: 50%; background: var(--fall) !important; }
+  nav a.hot i { display: block; box-shadow: 0 0 0 3px color-mix(in srgb, var(--fall) 18%, transparent); }
+  .logo { position: relative; width: 36px; height: 36px; border-radius: 11px; flex-shrink: 0; display: grid; place-items: center;
+          background: linear-gradient(135deg, #4f7cff, #2a4fd6); box-shadow: 0 4px 12px rgba(59, 108, 246, .35); }
+  .logo svg { width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .logo i { position: absolute; right: -3px; bottom: -3px; width: 11px; height: 11px; border-radius: 50%;
+            border: 2px solid #fff; background: var(--c, var(--unknown)); }
+  body { font-family: "Pretendard Variable", Pretendard, system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
+         -webkit-font-smoothing: antialiased; letter-spacing: -0.01em; }
+  aside { background: #fff; border-right: 1px solid var(--line); padding: 22px 14px 16px; gap: 2px; }
+  .brand { position: relative; margin: 0 8px 18px; gap: 12px; }
+  aside h1 { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
+  .navgroup { font-size: 11px; letter-spacing: .1em; margin: 16px 12px 6px; color: #94a3b8; }
+  nav { gap: 2px; }
+  nav a { border-left: 0; border-radius: 10px; padding: 9px 12px; transition: background .15s, color .15s; }
+  nav a:hover { background: #f1f4f9; }
+  nav a.on { background: var(--accent-soft); }
+  nav a.on b { color: var(--accent); }
+  nav a i { width: 9px; height: 9px; }
+  nav a b { font-size: 14.5px; font-weight: 600; }
+  nav a small { font-size: 12px; }
+  main { padding: 26px 32px 36px; max-width: 1280px; }
+  .topbar { margin-bottom: 20px; gap: 8px; }
+  #pageTitle { font-size: 24px; font-weight: 800; letter-spacing: -0.03em; margin-right: 8px; }
+  .tchip { border-radius: 999px; padding: 5px 12px; font-weight: 600; font-size: 12.5px; border: 0;
+           background: color-mix(in srgb, var(--c, var(--unknown)) 12%, #fff);
+           color: color-mix(in srgb, var(--c, var(--unknown)) 75%, #0f172a); }
+  .tchip::before { width: 7px; height: 7px; }
+  .clock { padding: 6px 12px; border-radius: 10px; background: #fff; border: 1px solid var(--line); }
+  .clock small { font-size: 10.5px; letter-spacing: .04em; }
+  .tab { gap: 16px; }
+  .card { border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px;
+          box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 2px 8px rgba(15, 23, 42, .04); }
+  .card h2 { font-size: 13px; font-weight: 700; color: #475569; margin: 0 0 14px; letter-spacing: -0.01em; }
+  .btn { border-radius: 10px; font-weight: 700; box-shadow: 0 1px 2px rgba(15, 23, 42, .12);
+         transition: background .15s, transform .05s; }
+  .btn:hover:not(:disabled) { background: var(--accent-strong); }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn.small { padding: 7px 13px; font-size: 13px; }
+  .btn.danger { box-shadow: none; }
+  .btn.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--fall) 8%, #fff); }
+  .btn.stop { background: #475569; }
+  .btn.stop:hover:not(:disabled) { background: #334155; }
+  input, select, textarea { border-radius: 10px !important; border-color: var(--line) !important; background: #f8fafc !important; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent) !important; background: #fff !important;
+                                              box-shadow: 0 0 0 3px var(--accent-soft); }
+  input[type="checkbox"] { box-shadow: none !important; }
+  table th, .tbl th { background: #f8fafc; color: #64748b; font-weight: 600; font-size: 12px; padding: 9px 10px; }
+  table td, .tbl td { padding: 10px; }
+  table th:first-child, .tbl th:first-child { border-top-left-radius: 8px; }
+  table th:last-child, .tbl th:last-child { border-top-right-radius: 8px; }
+  tbody tr:hover, .tbl.dev tr.sel { background: #f8fafc; }
+  .tbl.dev tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+  #alert { border-radius: 16px; padding: 16px 20px; background: linear-gradient(135deg, #f0444a, #c92a2f);
+           box-shadow: 0 8px 24px rgba(229, 72, 77, .35); }
+  #alert button { border-radius: 10px; }
+  #stateName { font-size: 56px; letter-spacing: -0.04em; }
+  #figure { background: #f8fafc; border-radius: 50%; padding: 18px; }
+  #live, .rxcard canvas { border-radius: 10px; background: #f8fafc; }
+  .kv { border-radius: 12px; background: #f8fafc; border-color: transparent; padding: 14px 16px; }
+  .kv dt.head { color: #334155; font-size: 12.5px; margin-bottom: 4px; }
+  .tile { border-radius: 12px; background: #f8fafc; border-color: transparent; padding: 10px 12px; }
+  .tile b { font-size: 17px; letter-spacing: -0.02em; }
+  .calbox { border-radius: 14px; border-width: 1.5px; background: color-mix(in srgb, var(--warn) 6%, #fff); }
+  .calbox.done { background: #f8fafc; border-color: transparent; }
+  .progress { border-radius: 999px; }
+  .st { padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--c) 12%, #fff); }
+  .chip, .pchip, .pill { border-radius: 999px; }
+  .seg button, .plancards button, .labels button { border-radius: 12px; }
+  .layoutfig, #guide { border-radius: 14px; }
+  #events li { padding: 9px 0; }
+  @media (max-width: 760px) {
+    main { padding: 14px 16px 28px; }
+    aside { padding: 6px 8px; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>CSI Guard</h1>
+<aside>
+  <div class="brand"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><path d="M12 20h.01"/></svg><i id="sysDot"></i></span><div><h1>WiFi Care</h1><small id="conn">연결 중…</small></div></div>
+  <div class="navgroup">모니터링</div>
   <nav>
-    <a href="#status" data-tab="status">상태</a>
-    <a href="#signal" data-tab="signal">신호</a>
-    <a href="#collect" data-tab="collect">수집</a>
+    <a href="#status" data-tab="status" id="nStatus"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg><b>실시간 관제</b><i id="nStatusDot"></i></a>
+    <a href="#alerts" data-tab="alerts" id="nAlerts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg><b>기록</b><i id="nAlertsDot"></i></a>
   </nav>
-  <span id="conn"></span>
-</header>
+  <div class="navgroup">관리</div>
+  <nav>
+    <a href="#devices" data-tab="devices" id="nDevices"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M19 9h3M19 15h3M2 9h3M2 15h3"/></svg><b>장치 설정</b><i id="nDevicesDot"></i></a>
+    <a href="#notify" data-tab="notify" id="nNotify"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><b>알림 설정</b><i id="nNotifyDot"></i></a>
+    <a href="#signal" data-tab="signal" id="nSignal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><path d="M12 20h.01"/></svg><b>신호 점검</b><i id="nSignalDot"></i></a>
+    <a href="#collect" data-tab="collect" id="nCollect"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg><b>데이터 수집</b><i id="nCollectDot"></i></a>
+    <a href="#model" data-tab="model" id="nModel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-7"/><path d="M16 7h4v4"/></svg><b>모델 학습</b><i id="nModelDot"></i></a>
+    <a href="#guide" data-tab="guide" id="nGuide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><b>설치 가이드</b><i id="nGuideDot"></i></a>
+  </nav>
+</aside>
 <main>
+  <div class="topbar">
+    <h2 id="pageTitle"></h2>
+    <span class="tchip" id="chipFall">대기</span><span class="tchip" id="chipPresence">대기</span><span class="tchip" id="chipOnline">오프라인</span>
+    <div class="clock"><small>시스템 시각</small><b id="sysTime"></b></div>
+  </div>
   <div id="alert" role="alert">
     <div><strong>낙상 감지</strong><div id="alertMeta"></div></div>
-    <button id="ack">확인</button>
+    <div class="alertbtns"><button id="ackOk">응급 확인</button><button id="ackFalse" class="ghost">오탐지</button></div>
   </div>
 
   <!-- ① 상태: 보호자 · 시연 -->
   <section class="tab" id="tab-status">
+    <div class="kpis" id="sKpis"></div>
     <div class="card" id="hero">
       <svg id="figure" viewBox="0 0 160 160" aria-label="판정된 자세"></svg>
       <div>
         <p id="stateName">신호 없음</p>
         <div id="stateMeta"></div>
-        <div id="rxDots"></div>
       </div>
     </div>
     <div class="card">
@@ -209,71 +435,110 @@
 
   <!-- ② 신호: 점검 · 개발 -->
   <section class="tab" id="tab-signal" hidden>
+    <div class="kpis" id="gKpis"></div>
     <div id="rxCards"></div>
-    <div class="tab two">
+  </section>
+
+  <!-- 낙상 이력 -->
+  <section class="tab" id="tab-alerts" hidden>
+    <div class="kpis" id="aKpis"></div>
+    <div class="card">
+      <h2>낙상 감지 기록 · 보호자 조치</h2>
+      <table class="tbl"><thead><tr><th>번호</th><th>시각</th><th>보호자 조치</th></tr></thead>
+        <tbody id="detections"></tbody></table>
+    </div>
+    <div class="card">
+      <div class="cardhead"><h2>이벤트 타임라인 (최근이 위)</h2><div class="filters" id="evFilters"></div></div>
+      <ul id="events"><li class="empty-note">기록 없음</li></ul>
+    </div>
+  </section>
+
+  <!-- 알림 설정 -->
+  <section class="tab" id="tab-notify" hidden>
+    <div class="kpis" id="nKpis"></div>
+    <div class="devgrid">
       <div class="card">
-        <h2>수신기</h2>
-        <div class="scroll"><table>
-          <thead><tr><th>수신기</th><th>상태</th><th>수신/초</th><th>손실</th><th>RSSI</th><th>서브캐리어</th><th>판정</th></tr></thead>
-          <tbody id="rxBody"><tr><td colspan="7" class="empty-note">아직 없음</td></tr></tbody>
-        </table></div>
+        <h2>보호자 휴대폰 연결 (ntfy)</h2>
+        <div class="row"><input id="ntfyTopic" placeholder="토픽 (예: csi-guard-…)" style="flex:1">
+          <button class="btn small" id="ntfySave">저장</button><button class="btn small" id="ntfyNew">새로 만들기</button>
+          <button class="btn small" id="ntfyTest">테스트 알림</button></div>
+        <div id="ntfyInfo" class="empty-note"></div>
       </div>
       <div class="card">
-        <h2>판정 확률 (수신기 평균)</h2>
-        <div id="bars"><p class="empty-note">판정 전</p></div>
-        <div id="infer" class="axis"></div>
-      </div>
-      <div class="card wide">
-        <h2>기록</h2>
-        <ul id="events"><li class="empty-note">기록 없음</li></ul>
+        <h2>보호자 휴대폰에 보이는 알림</h2>
+        <div class="phone"><div class="notch"></div>
+          <div class="notif"><div class="nhead"><span class="napp">ntfy</span><span>지금</span></div>
+            <b>🚨 낙상 감지</b><p id="notifPreview"></p></div></div>
       </div>
     </div>
+    <div class="card">
+      <h2>알림 발송 기록</h2>
+      <div class="scroll"><table class="tbl"><thead><tr><th>번호</th><th>시각</th><th>휴대폰 전송</th><th>보호자 조치</th></tr></thead>
+        <tbody id="sendLog"></tbody></table></div>
+    </div>
+  </section>
+
+  <!-- 장치 설정 -->
+  <section class="tab" id="tab-devices" hidden>
+    <div class="devgrid">
+      <div class="card">
+        <div class="cardhead"><h2>가정 내 장치</h2><button class="btn small" id="calAll">전체 캘리브레이션</button></div>
+        <div class="scroll"><table class="tbl dev"><thead><tr><th>이름</th><th>공간</th><th>RSSI</th><th>상태</th></tr></thead>
+          <tbody id="devBody"><tr><td colspan="4" class="empty-note">수신기를 켜면 여기에 나타납니다</td></tr></tbody></table></div>
+        <div class="addform">
+          <h3>장치 추가</h3>
+          <div class="form2">
+            <label>수신기<select id="addRx"></select></label>
+            <label>이름<input id="addName" maxlength="20" placeholder="예: 수신기 A"></label>
+            <label>공간<input id="addRoom" maxlength="20" placeholder="예: 거실"></label>
+          </div>
+          <button class="btn" id="addBtn">추가 후 캘리브레이션 시작</button>
+          <div class="warn" id="devError"></div>
+        </div>
+      </div>
+      <div class="card" id="devDetail"><p class="empty-note">장치를 고르세요</p></div>
+    </div>
+  </section>
+
+  <!-- 모델 학습 -->
+  <section class="tab" id="tab-model" hidden>
+    <div class="kpis" id="mKpis"></div>
+    <div class="devgrid">
+      <div class="card">
+        <div class="cardhead"><h2>학습 곡선 · 학습 데이터가 늘수록</h2>
+          <div class="legend" style="margin:0"><span><span class="dot" style="background:var(--accent)"></span>낙상 탐지율</span>
+          <span><span class="dot" style="background:var(--fall)"></span>오탐률</span></div></div>
+        <svg id="mCurve" viewBox="0 0 640 260" role="img" aria-label="학습 곡선"></svg>
+      </div>
+      <div class="card">
+        <h2>학습</h2>
+        <div class="row"><button class="btn" id="learnNow">지금 학습</button>
+          <label class="switch"><input type="checkbox" id="learnAuto"> 데이터가 들어오면 자동 학습</label></div>
+        <div class="empty-note" id="learnStatus"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>모델 버전 기록</h2>
+      <div class="scroll"><table class="tbl"><thead><tr><th>버전</th><th>학습 시각</th><th>세션</th><th>사건 (낙상)</th>
+        <th>피드백</th><th>탐지율</th><th>오탐률</th><th>결과</th></tr></thead><tbody id="mHist"></tbody></table></div>
+    </div>
+  </section>
+
+  <!-- 설치 가이드 (docs/SETUP.md) -->
+  <section class="tab" id="tab-guide" hidden>
+    <div class="card guide" id="guideBody"><p class="empty-note">불러오는 중…</p></div>
   </section>
 
   <!-- ③ 수집 -->
   <section class="tab" id="tab-collect" hidden>
+    <div class="kpis" id="cKpis"></div>
     <div class="card" id="collectCard">
       <h2>데이터 수집</h2>
       <div id="colSetup">
-        <div class="sect">
-          <div class="sect-title">장비 확인</div>
-          <div class="setup2">
-          <div class="chips" id="colCheck"></div>
-          <figure class="layoutfig">
-            <figcaption>기본 배치도</figcaption>
-            <svg viewBox="0 0 340 250" role="img" aria-label="기본 배치도">
-              <rect x="6" y="6" width="328" height="238" fill="none" stroke="var(--text)" stroke-width="3"/>
-              <rect x="118" y="88" width="112" height="84" fill="color-mix(in srgb, var(--fall) 14%, transparent)" stroke="var(--fall)" stroke-dasharray="5 4"/>
-              <text x="174" y="112" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fall)">매트</text>
-              <g stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="6 5" opacity=".75">
-                <line x1="44" y1="130" x2="290" y2="52"/><line x1="44" y1="130" x2="290" y2="130"/><line x1="44" y1="130" x2="290" y2="208"/>
-              </g>
-              <rect x="18" y="114" width="28" height="32" fill="var(--text)"/>
-              <text x="32" y="168" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">공유기</text>
-              <text x="32" y="183" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text)">0.7~1m</text>
-              <g stroke="var(--muted)" stroke-width="1.2">
-                <line x1="32" y1="226" x2="280" y2="226"/><line x1="32" y1="220" x2="32" y2="232"/><line x1="280" y1="220" x2="280" y2="232"/>
-              </g>
-              <text x="156" y="221" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">2~5m</text>
-              <g font-weight="700" text-anchor="middle">
-                <circle cx="300" cy="52" r="14" fill="var(--accent)"/><text x="300" y="57" fill="#fff" font-size="14">A</text>
-                <text x="300" y="84" font-size="11" fill="var(--text)">1m</text>
-                <circle cx="300" cy="130" r="14" fill="var(--accent)"/><text x="300" y="135" fill="#fff" font-size="14">B</text>
-                <text x="300" y="162" font-size="11" fill="var(--text)">30~50cm</text>
-                <circle cx="300" cy="208" r="14" fill="var(--accent)"/><text x="300" y="213" fill="#fff" font-size="14">C</text>
-                <text x="300" y="238" font-size="11" fill="var(--text)">1m</text>
-              </g>
-            </svg>
-          </figure>
-          </div>
-        </div>
         <div class="sect gated">
-          <div class="sect-title">기록 정보</div>
-          <div class="form2">
-            <label>수행자<input id="fSubject" placeholder="예: 승제"><small>걷고 넘어지는 사람</small></label>
-            <label>배치<input id="fLayout" value="L1"><small>기기를 옮기면 L2</small></label>
-            <label>세션 ID<input id="fSession" placeholder="S101"><small>자동으로 채워짐</small></label>
-            <label>밴드<select id="fBand"><option value="5g">5GHz</option><option value="2.4g">2.4GHz</option></select><small>공유기 주파수</small></label>
+          <div class="form2 two-col">
+            <label>수행자<input id="fSubject" placeholder="예: 승제"></label>
+            <label>장소<input id="fLayout" value="L1"></label>
           </div>
           <div class="field-title">조건</div>
           <div class="seg" id="condSeg">
@@ -281,9 +546,7 @@
             <button type="button" data-v="obstacle">장애물</button><button type="button" data-v="wall">벽 너머</button>
           </div>
           <input type="hidden" id="fCond" value="base">
-        </div>
-        <div class="sect gated">
-          <div class="sect-title">동작 계획</div>
+          <div class="field-title">계획</div>
           <div class="plancards" id="planCards"></div>
           <div id="planPreview"></div>
           <div id="planEditor" hidden>
@@ -291,7 +554,14 @@
             <button type="button" class="btn small" id="planAdd">+ 단계 추가</button>
           </div>
           <input type="hidden" id="fPlan">
-          <label class="note">메모 (선택)<input id="fNote" placeholder="예: 매트 위치 변경"></label>
+          <details class="more">
+            <summary>세부 설정</summary>
+            <div class="form2">
+              <label>세션 ID<input id="fSession" placeholder="S101"></label>
+              <label>밴드<select id="fBand"><option value="5g">5GHz</option><option value="2.4g">2.4GHz</option></select></label>
+              <label class="wide2">메모<input id="fNote"></label>
+            </div>
+          </details>
         </div>
         <button class="btn big" id="colStart">수집 시작</button>
         <div class="row center">
@@ -336,11 +606,15 @@ const $ = id => document.getElementById(id);
 let last = null;  // latest /api/state
 
 // ---------- tabs ----------
+const TABS = { status: "실시간 관제", alerts: "기록", devices: "장치 설정 · 가정 내 장치",
+               notify: "알림 설정", signal: "신호 점검", collect: "데이터 수집", model: "모델 학습", guide: "설치 가이드" };
 let tab = "status";
 function applyTab() {
-  tab = ["status", "signal", "collect"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "status";
-  for (const t of ["status", "signal", "collect"]) $("tab-" + t).hidden = t !== tab;
+  tab = location.hash.slice(1) in TABS ? location.hash.slice(1) : "status";
+  for (const t in TABS) $("tab-" + t).hidden = t !== tab;
   for (const a of document.querySelectorAll("nav a")) a.classList.toggle("on", a.dataset.tab === tab);
+  $("pageTitle").textContent = TABS[tab];
+  if (tab === "guide") loadGuide();
   if (last) render(last);
   pollCsi();
 }
@@ -380,18 +654,58 @@ function setFigure(state) {
 }
 
 // ---------- status tab ----------
-const RX_COLORS = ["#2f7de1", "#e08a1e", "#8e5bd8", "#14a3a3", "#c2417f"];  // one line per receiver
-$("ack").onclick = () => fetch("/api/ack", { method: "POST" }).then(poll);
+const RX_COLORS = ["#3b6cf6", "#f08c00", "#8b5cf6", "#12a37a", "#e5487f"];  // one line per receiver
+const ack = (action, id) => fetch("/api/ack", { method: "POST", headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ action, id }) }).then(poll);
+$("ackOk").onclick = () => ack("confirmed");
+$("ackFalse").onclick = () => ack("false_alarm");
+$("detections").addEventListener("change", e => {  // correct an earlier decision in the history
+  const sel = e.target.closest("select[data-id]");
+  if (sel) ack(sel.value || null, +sel.dataset.id);
+});
+let ntfyTopic;  // undefined until the first /api/notify answer
+async function notifyCall(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (d.topic !== undefined) { $("ntfyTopic").value = d.topic || ""; ntfyTopic = d.topic || null; }
+  $("ntfyInfo").textContent = d.sent === true ? "테스트 알림을 보냈습니다. 휴대폰을 확인하세요"
+    : d.sent === false ? `전송 실패: ${d.last_error || "인터넷 연결을 확인하세요"}`
+    : d.topic ? `구독 주소: ${d.subscribe_url}` : "토픽이 없습니다. '새로 만들기'를 누르세요";
+}
+$("ntfySave").onclick = () => notifyCall("/api/notify", { topic: $("ntfyTopic").value, dashboard_url: location.origin });
+$("ntfyNew").onclick = () => notifyCall("/api/notify", { new: true, dashboard_url: location.origin });
+$("ntfyTest").onclick = () => notifyCall("/api/notify/test", {});
+notifyCall("/api/notify");
+
+const kpi = (label, value, _sub, tone) => `<div class="kpi ${tone || ""}"><small>${label}</small><b>${value}</b></div>`;  // _sub: no captions
+function renderKpis(d) {
+  const on = d.receivers.filter(r => r.connected).length, pr = d.presence?.state || "waiting";
+  const recs = d.detections || [], today = new Date().toLocaleDateString("sv-SE");
+  const nToday = recs.filter(r => (r.wall || "").startsWith(today)).length;
+  $("sKpis").innerHTML =
+    kpi("현재 상태", d.state === "fall" ? "낙상" : d.state ? "일상" : "신호 없음", d.state ? `${fmtDur(d.since || 0)}째` : "수신기를 확인하세요",
+        d.state === "fall" ? "bad" : d.state ? "good" : "") +
+    kpi("재실", PRES[pr][0], d.presence?.since_motion_s != null ? `마지막 움직임 ${fmtDur(d.presence.since_motion_s)} 전` : "장치 설정에서 캘리브레이션") +
+    kpi("수신기", `${on}/3`, on ? `최저 ${Math.round(Math.min(...d.receivers.filter(r => r.connected).map(r => r.rate)))}/s` : "연결 없음",
+        on >= 3 ? "good" : "bad") +
+    kpi("오늘 낙상 알림", `${nToday}건`, recs.some(r => !r.action) ? `미처리 ${recs.filter(r => !r.action).length}건` : "모두 처리",
+        recs.some(r => !r.action) ? "bad" : "");
+  const n = k => recs.filter(r => r.action === k).length;
+  $("aKpis").innerHTML = kpi("전체 알림", `${recs.length}건`, "이번 실행 중") +
+    kpi("미처리", `${n(null) + n(undefined)}건`, "보호자 확인 필요", n(null) + n(undefined) ? "bad" : "") +
+    kpi("응급 확인", `${n("confirmed")}건`, "실제 낙상") + kpi("오탐지", `${n("false_alarm")}건`, "재학습에 반영");
+}
 
 function renderStatus(d) {
   setFigure(d.state);
   const el = $("stateName");
   el.textContent = d.state ? name(d.state) : "신호 없음";
   el.style.color = d.state ? color(d.state) : "var(--muted)";
-  $("stateMeta").textContent = d.state ? `${fmtDur(d.since || 0)}째` : "";
-  $("rxDots").innerHTML = d.receivers.length ? d.receivers.map(r =>
-    `<span style="--c:${r.connected ? "var(--ok)" : "var(--down)"}">rx${r.rx_id}${r.connected ? "" : " 끊김"}</span>`).join("")
-    : "";
+  const pr = d.presence;
+  $("stateMeta").textContent = (d.state ? `${fmtDur(d.since || 0)}째` : "") + (pr && pr.state !== "waiting"
+    ? ` · ${PRES[pr.state][0]}` + (pr.since_motion_s != null ? ` (마지막 움직임 ${fmtDur(pr.since_motion_s)} 전)` : "") : "");
+
 }
 
 // motion index of every receiver over the last 20 s, one line each (from /api/csi?img=0)
@@ -422,30 +736,260 @@ function drawLive(rx) {
     `<span><span class="dot" style="background:${RX_COLORS[k % RX_COLORS.length]}"></span>rx${id}</span>`).join("");
 }
 
+let lastRecKey = null;
 function renderAlert(d) {
   $("alert").classList.toggle("on", !!d.alert);
-  if (d.alert) $("alertMeta").textContent = `${fmtT(d.alert.t)}에 감지 · 확인을 누르면 사라집니다`;
+  if (d.alert) $("alertMeta").textContent = `${d.alert.wall || fmtT(d.alert.t)}` +
+    `${d.alert.notified === false ? " · 휴대폰 알림 실패" : ""}`;
+  const ACT = { confirmed: "응급 확인", false_alarm: "오탐지" };
+  const recKey = JSON.stringify(d.detections || []);
+  if (recKey === lastRecKey) return;  // re-rendering every poll would close an open dropdown
+  lastRecKey = recKey;
+  $("detections").innerHTML = (d.detections || []).length ? d.detections.map(r =>
+    `<tr><td>#${r.id}</td><td>${esc(r.wall || "")}</td>` +
+    `<td><select data-id="${r.id}"><option value="">미처리</option>` +
+    Object.entries(ACT).map(([k, v]) => `<option value="${k}"${r.action === k ? " selected" : ""}>${v}</option>`).join("") +
+    `</select></td></tr>`).join("") : '<tr><td colspan="3" class="empty-note">아직 없음</td></tr>';
 }
+
+// ---------- device settings ----------
+const DEV_ST = { new: ["미등록", "var(--muted)"], calibrating: ["캘리브레이션 중", "var(--warn)"],
+                 online: ["온라인", "var(--ok)"], offline: ["끊김", "var(--down)"] };
+let devSel = null, addKey = null, calibrating = false;
+const fmt = (v, unit = "", k = 0) => v == null ? "-" : `${(+v).toFixed(k)}${unit}`;
+async function devPost(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const res = await r.json().catch(() => ({}));
+  $("devError").textContent = r.ok ? "" : res.error || `오류 ${r.status}`;
+  if (r.ok) poll();
+  return r.ok;
+}
+$("addBtn").onclick = async () => {
+  const rx = +$("addRx").value;
+  if (!rx) { $("devError").textContent = "추가할 수신기가 없습니다"; return; }
+  if (await devPost("/api/devices/add", { rx_id: rx, name: $("addName").value, room: $("addRoom").value })) {
+    devSel = rx; $("addName").value = ""; $("addRoom").value = ""; addKey = null;
+  }
+};
+$("calAll").onclick = () => devPost("/api/devices/calibrate", { rx_id: null });
+$("devBody").onclick = e => { const tr = e.target.closest("tr[data-rx]"); if (tr) { devSel = +tr.dataset.rx; last && renderDevices(last); } };
+$("devDetail").onclick = e => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  if (b.dataset.act === "cal") devPost("/api/devices/calibrate", { rx_id: devSel });
+  if (b.dataset.act === "remove" && confirm(`rx${devSel} 장치를 삭제할까요? 이름과 캘리브레이션 값이 지워집니다`))
+    devPost("/api/devices/remove", { rx_id: devSel });
+  if (b.dataset.act === "pick") { $("addRx").value = devSel; $("addName").focus(); }
+};
+
+function renderDevices(d) {
+  const devs = d.devices || [];
+  if (devSel == null || !devs.some(x => x.rx_id === devSel)) devSel = devs[0]?.rx_id ?? null;
+  $("devBody").innerHTML = devs.length ? devs.map(x => {
+    const st = DEV_ST[x.status], c = x.calibration;
+    const rssi = c ? `${fmt(c.base_rssi)}→${fmt(x.rssi)}` : fmt(x.rssi);
+    return `<tr data-rx="${x.rx_id}" class="${x.rx_id === devSel ? "sel" : ""}"><td>${esc(x.name || `rx${x.rx_id}`)}</td>` +
+      `<td>${esc(x.room || "-")}</td><td class="num">${rssi}</td><td><span class="st" style="--c:${st[1]}">${st[0]}` +
+      `${x.status === "calibrating" ? ` ${Math.ceil(x.cal_left_s)}초` : ""}</span></td></tr>`;
+  }).join("") : '<tr><td colspan="4" class="empty-note">수신기를 켜면 여기에 나타납니다</td></tr>';
+
+  const unreg = devs.filter(x => !x.registered).map(x => x.rx_id), key = unreg.join(",");
+  if (key !== addKey) {  // rebuild only when it changes: an open dropdown would close every poll
+    addKey = key;
+    $("addRx").innerHTML = unreg.length ? unreg.map(r => `<option value="${r}">rx${r}</option>`).join("")
+      : '<option value="">새 수신기 없음</option>';
+  }
+  $("addBtn").disabled = !unreg.length;
+
+  const x = devs.find(v => v.rx_id === devSel), box = $("devDetail");
+  if (!x) { box.innerHTML = '<h3>장치 상세</h3><p class="empty-note">수신기를 켜면 Wi-Fi로 자동으로 나타납니다</p>'; return; }
+  const rate = d.receivers.find(r => r.rx_id === x.rx_id)?.rate, c = x.calibration, st = DEV_ST[x.status];
+  const head = `<h3>${esc(x.name || `rx${x.rx_id} (미등록)`)}</h3><div class="devsub">rx${x.rx_id} · ${esc(x.room || "공간 없음")} · ` +
+    `<span class="st" style="--c:${st[1]}">${st[0]}</span></div>`;
+  const drift = c && x.rssi != null && Math.abs(x.rssi - c.base_rssi) > 5;  // the receiver or the router moved?
+  const ratio = c && x.level != null ? ` (×${(x.level / c.motion_base).toFixed(1)})` : "";
+  const tile = (k, v, bad) => `<div class="tile"><small>${k}</small><b${bad ? ' class="bad"' : ""}>${v}</b></div>`;
+  const tiles = `<div class="tiles">` +
+    tile("기준 RSSI", fmt(c?.base_rssi, " dBm")) + tile("현재 RSSI", fmt(x.rssi, " dBm"), drift) +
+    tile("수신 속도", fmt(rate, "/s")) + tile("움직임 임계값", fmt(c?.threshold, "", 3)) +
+    tile("현재 움직임", fmt(x.level, "", 3) + ratio, c && x.level > c.threshold) +
+    tile("측정 시각", c ? c.at.slice(5, 16) : "-") + `</div>`;
+  let cal;
+  if (!x.registered) cal = `<div class="calbox done">아직 등록되지 않은 수신기입니다. 이름과 공간을 붙여 추가하면 바로 캘리브레이션을 합니다.
+    <div class="devbtns"><button class="btn small" data-act="pick">이 장치 추가</button></div></div>`;
+  else if (x.status === "calibrating") cal = `<div class="calbox"><small>빈 방 기준값 측정 중 · 방을 비워 주세요</small>` +
+    `<b>${Math.ceil(x.cal_left_s)}s</b><div class="progress"><div style="width:${(1 - x.cal_left_s / x.cal_total_s) * 100}%"></div></div></div>`;
+  else cal = `<div class="calbox done">${c ? `마지막 캘리브레이션 ${esc(c.at)} (${c.seconds}초)` +
+    (c.moved ? '<br><span class="warn">측정 중 움직임이 있었습니다. 방을 비우고 다시 측정하세요</span>' : "") +
+    (drift ? '<br><span class="warn">RSSI가 기준과 5dB 넘게 다릅니다. 장치가 움직였다면 다시 측정하세요</span>' : "")
+    : '<span class="warn">캘리브레이션 전입니다. 방을 비우고 측정하세요</span>'}
+    <div class="devbtns"><button class="btn small" data-act="cal">${c ? "다시 측정" : "캘리브레이션 시작"}</button>
+    <button class="btn small danger" data-act="remove">장치 삭제</button></div></div>`;
+  box.innerHTML = head + tiles + cal;
+}
+
+// ---------- model learning ----------
+const pct = v => v == null ? "-" : Math.round(v * 100) + "%";
+$("learnNow").onclick = () => fetch("/api/learn", { method: "POST", body: "{}" }).then(poll);
+$("learnAuto").onchange = e => fetch("/api/learn/auto", { method: "POST", body: JSON.stringify({ on: e.target.checked }) }).then(poll);
+let curveKey = null;
+function drawCurve(rec) {
+  const svg = $("mCurve"), pts = rec?.curve || [], key = rec ? rec.version : "";
+  if (key === curveKey) return;  // redraw only for a new version
+  curveKey = key;
+  if (pts.length < 2) { svg.innerHTML = ""; return; }
+  const W = 640, H = 260, L = 44, R = 16, T = 14, B = 46, n = pts.at(-1).train_units, m = pts[0].train_units;
+  const X = k => L + (k - m) / Math.max(n - m, 1) * (W - L - R), Y = v => T + (1 - v) * (H - T - B);
+  let g = "";
+  for (const v of [0, .25, .5, .75, 1]) g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/>` +
+    `<text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${v * 100}%</text>`;
+  for (const p of pts) g += `<text x="${X(p.train_units)}" y="${H - 26}" text-anchor="middle" font-size="11" fill="var(--muted)">${p.train_units}</text>`;
+  const t = rec.targets;
+  g += `<line x1="${L}" x2="${W - R}" y1="${Y(t.recall)}" y2="${Y(t.recall)}" stroke="var(--accent)" stroke-dasharray="4 4" opacity=".5"/>` +
+       `<line x1="${L}" x2="${W - R}" y1="${Y(t.false_alarm)}" y2="${Y(t.false_alarm)}" stroke="var(--fall)" stroke-dasharray="4 4" opacity=".5"/>`;
+  const line = (k, c) => {
+    const d = pts.filter(p => p[k] != null).map(p => `${X(p.train_units)},${Y(p[k])}`);
+    return `<polyline points="${d.join(" ")}" fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round"/>` +
+      d.map(xy => `<circle cx="${xy.split(",")[0]}" cy="${xy.split(",")[1]}" r="3.5" fill="#fff" stroke="${c}" stroke-width="2"/>`).join("");
+  };
+  svg.innerHTML = g + line("recall", "var(--accent)") + line("false_alarm", "var(--fall)") +
+    `<text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle" font-size="11" fill="var(--muted)">학습에 쓴 ${rec.unit === "session" ? "세션" : "라운드"} 수</text>`;
+}
+function renderModel(d) {
+  const L = d.learn;
+  if (!L) { $("mKpis").innerHTML = '<div class="card empty-note">낙상 모델이 없어 학습 기능이 꺼져 있습니다</div>'; return; }
+  const hist = L.history || [], rec = hist.at(-1), dep = [...hist].reverse().find(h => h.deployed);
+  $("learnAuto").checked = L.auto;
+  $("learnNow").disabled = L.running;
+  $("learnNow").textContent = L.running ? "학습 중…" : "지금 학습";
+  $("learnStatus").textContent = L.running ? `학습 중 · ${L.reason}` : L.error ? `실패: ${L.error}`
+    : rec ? `마지막 학습 ${rec.at} (${rec.seconds}초) · ${rec.deployed ? "새 모델 배포" : "목표 미달 · 기존 모델 유지"}` : "아직 학습 기록이 없습니다";
+  $("mKpis").innerHTML = !rec ? kpi("학습 기록", "없음", "'지금 학습'을 누르세요") :
+    kpi("실시간 모델", dep ? dep.version.slice(4, 13).replace("-", " ") : "초기 모델", dep ? `${dep.at.slice(5, 16)} 배포` : "S108로 학습한 모델") +
+    kpi("학습 데이터", `${rec.sessions.length}세션`, `사건 ${rec.events} · 낙상 ${rec.falls} · 피드백 ${rec.feedback}`) +
+    kpi("낙상 탐지율", pct(rec.cv.recall), `목표 ${pct(rec.targets.recall)} 이상`, rec.cv.recall >= rec.targets.recall ? "good" : "bad") +
+    kpi("오탐률", pct(rec.cv.false_alarm), `목표 ${pct(rec.targets.false_alarm)} 이하`, rec.cv.false_alarm <= rec.targets.false_alarm ? "good" : "bad");
+  drawCurve(rec);
+  $("mHist").innerHTML = hist.length ? [...hist].reverse().map(h => `<tr><td>${esc(h.version)}</td><td>${esc(h.at.slice(5, 16))}</td>` +
+    `<td class="num">${h.sessions.length}</td><td class="num">${h.events} (${h.falls})</td><td class="num">${h.feedback}</td>` +
+    `<td class="num">${pct(h.cv.recall)}</td><td class="num">${pct(h.cv.false_alarm)}</td>` +
+    `<td><span class="st" style="--c:${h.deployed ? "var(--ok)" : "var(--muted)"}">${h.deployed ? "배포" : h.passed ? "평가만" : "기존 유지"}</span></td></tr>`).join("")
+    : '<tr><td colspan="8" class="empty-note">기록 없음</td></tr>';
+}
+
+// ---------- installation guide: docs/SETUP.md rendered here (only the Markdown it uses) ----------
+const slug = t => t.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s/g, "-");  // GitHub-style ids
+function mdInline(t) {
+  return esc(t).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+    .replace(/\[([^\]]+)\]\((#[^)]+)\)/g, '<a href="$2" class="anchor">$1</a>')
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1");  // links to other repo files: text only
+}
+function mdToHtml(md) {
+  const L = md.replace(/\r/g, "").split("\n"), out = [], LI = /^(\s*)(\d+\.|-) (.*)$/;
+  const indent = l => l.match(/^\s*/)[0].length;
+  for (let i = 0; i < L.length;) {
+    const line = L[i];
+    if (!line.trim()) { i++; continue; }
+    if (line.trim().startsWith("```")) {
+      const code = []; i++;
+      while (i < L.length && !L[i].trim().startsWith("```")) code.push(L[i++]);
+      i++; out.push(`<pre><code>${esc(code.join("\n"))}</code></pre>`); continue;
+    }
+    const h = line.match(/^(#{1,3}) (.*)$/);
+    if (h) { out.push(`<h${h[1].length} id="${esc(slug(h[2]))}">${mdInline(h[2])}</h${h[1].length}>`); i++; continue; }
+    if (line.startsWith("|")) {
+      const rows = [];
+      while (i < L.length && L[i].startsWith("|")) rows.push(L[i++]);
+      const cells = r => r.replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map(c => mdInline(c.trim().replace(/\\\|/g, "|")));
+      out.push(`<div class="scroll"><table class="tbl"><thead><tr>${cells(rows[0]).map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>` +
+        rows.slice(2).map(r => `<tr>${cells(r).map(c => `<td>${c}</td>`).join("")}</tr>`).join("") + "</tbody></table></div>");
+      continue;
+    }
+    const m = line.match(LI);
+    if (m) {
+      const base = m[1].length, ordered = /\d/.test(m[2]), items = [];
+      while (i < L.length) {
+        const k = L[i].match(LI);
+        if (k && k[1].length === base) { items.push([k[3]]); i++; continue; }
+        if (!L[i].trim()) {
+          let j = i; while (j < L.length && !L[j].trim()) j++;
+          if (j < L.length && indent(L[j]) > base) { items.at(-1).push(""); i++; continue; }
+          break;
+        }
+        if (indent(L[i]) > base) { items.at(-1).push(L[i].slice(Math.min(indent(L[i]), base + (ordered ? 3 : 2)))); i++; continue; }
+        break;
+      }
+      const tag = ordered ? "ol" : "ul";
+      out.push(`<${tag}>` + items.map(([first, ...rest]) =>
+        `<li>${mdInline(first)}${rest.some(x => x.trim()) ? mdToHtml(rest.join("\n")) : ""}</li>`).join("") + `</${tag}>`);
+      continue;
+    }
+    const para = [];
+    while (i < L.length && L[i].trim() && !/^(#{1,3} |\||```|\s*(\d+\.|-) )/.test(L[i])) para.push(L[i++].trim());
+    out.push(`<p>${mdInline(para.join(" "))}</p>`);
+  }
+  return out.join("");
+}
+let guideLoaded = false;
+async function loadGuide() {
+  if (guideLoaded) return;
+  try {
+    const r = await fetch("/api/guide", { cache: "no-store" });
+    if (!r.ok) {  // a dashboard started before the guide existed serves the new page but not /api/guide
+      $("guideBody").innerHTML = '<p class="empty-note">가이드를 불러오지 못했습니다. 대시보드를 재시작하세요 (Ctrl+C 후 다시 실행)</p>';
+      return;
+    }
+    const md = await r.text();
+    $("guideBody").innerHTML = mdToHtml(md.replace(/^# .*\n/, ""));  // the page title already says it
+    guideLoaded = true;
+  } catch (e) { $("guideBody").innerHTML = '<p class="empty-note">가이드를 불러오지 못했습니다</p>'; }
+}
+$("guideBody").onclick = e => {  // in-guide links scroll; the URL hash stays the screen name
+  const a = e.target.closest("a.anchor"); if (!a) return;
+  e.preventDefault();
+  document.getElementById(a.getAttribute("href").slice(1))?.scrollIntoView({ behavior: "smooth", block: "start" });
+};
 
 // ---------- signal tab ----------
 function renderSignalStats(d) {
-  $("rxBody").innerHTML = d.receivers.length ? d.receivers.map(r => {
-    const st = r.connected ? `<span class="pill" style="background:var(--ok)">연결</span>`
-                           : `<span class="pill" style="background:var(--down)">끊김 ${Math.round(r.last_seen_s)}초</span>`;
-    const lab = r.label ? `<span style="color:${color(r.label)}">${esc(name(r.label))}</span>`
-                        : `<span class="empty-note">${esc(r.note === "gap" ? "빈 구간" : r.note === "warming up" ? "준비 중" : "-")}</span>`;
-    return `<tr><td>rx${r.rx_id}</td><td>${st}</td><td class="num">${r.rate}</td><td class="num">${r.lost}</td>` +
-           `<td class="num">${r.rssi ?? "-"}</td><td class="num">${r.n_sub ?? "-"}</td><td>${lab}</td></tr>`;
-  }).join("") : '<tr><td colspan="7" class="empty-note">아직 없음</td></tr>';
-  const keys = ORDER.filter(k => k in d.probs).concat(Object.keys(d.probs).filter(k => !ORDER.includes(k)));
-  $("bars").innerHTML = keys.length ? keys.map(k => {
-    const p = Math.round(d.probs[k] * 100);
-    return `<div class="bar"><span>${esc(name(k))}</span><div class="track"><div class="fill" style="width:${p}%;background:${color(k)}"></div></div><span class="pct">${p}%</span></div>`;
-  }).join("") : '<p class="empty-note">판정 전</p>';
-  $("infer").textContent = d.infer_ms != null ? `판정 ${d.infer_ms}ms` : "";
-  $("events").innerHTML = d.events.length ? d.events.map(e =>
-    `<li class="${e.kind}"><time>${fmtT(e.t)}</time><span>${esc(e.kind === "state" ? "상태: " + name(e.state) : e.text)}</span></li>`
-  ).join("") : '<li class="empty-note">기록 없음</li>';
+  const on = d.receivers.filter(r => r.connected), avg = k => on.length ? on.reduce((a, r) => a + (r[k] ?? 0), 0) / on.length : null;
+  const lost = d.receivers.reduce((a, r) => a + r.lost, 0);
+  $("gKpis").innerHTML = kpi("연결 수신기", `${on.length}/3`, on.length >= 3 ? "모두 연결" : "수신기 확인", on.length >= 3 ? "good" : "bad") +
+    kpi("평균 수신 속도", avg("rate") != null ? `${Math.round(avg("rate"))}/s` : "-", "판정에 쓰는 프레임 (빔포밍 제외)",
+        avg("rate") != null && avg("rate") < 40 ? "bad" : "") +
+    kpi("패킷 손실", lost, "시작 이후 누적") +
+    kpi("평균 RSSI", avg("rssi") != null ? `${Math.round(avg("rssi"))} dBm` : "-", "-30 ~ -60이면 양호") +
+    kpi("서브캐리어", on[0]?.n_sub ?? "-", on[0]?.n_sub > 200 ? "5GHz HE20" : on[0]?.n_sub ? "HT20" : "-");
+}
+const eventText = e => e.kind === "state" ? "상태: " + name(e.state) : e.text;
+const KIND = { alert: ["낙상 알림", "var(--fall)"], ack: ["보호자", "var(--ok)"], state: ["상태", "var(--accent)"],
+               rx: ["수신기", "#0ea5e9"], device: ["장치", "var(--warn)"], learn: ["학습", "#8b5cf6"],
+               collect: ["수집", "#14b8a6"], notify: ["알림", "#64748b"] };
+const EV_FILTERS = [["all", "전체", null], ["fall", "낙상 · 조치", ["alert", "ack"]], ["state", "상태", ["state"]],
+                    ["device", "장치 · 수신기", ["rx", "device"]], ["learn", "학습", ["learn"]], ["collect", "수집", ["collect"]],
+                    ["notify", "알림", ["notify"]]];
+let evFilter = "all";
+$("evFilters").onclick = e => { const b = e.target.closest("button"); if (b) { evFilter = b.dataset.f; last && renderEvents(last); } };
+function renderEvents(d) {
+  const ev = d.events, n = ks => ev.filter(e => ks.includes(e.kind)).length;
+  $("evFilters").innerHTML = EV_FILTERS.map(([k, t, ks]) =>
+    `<button data-f="${k}" class="${evFilter === k ? "on" : ""}">${t} <span>${ks ? n(ks) : ev.length}</span></button>`).join("");
+  const ks = EV_FILTERS.find(f => f[0] === evFilter)[2], shown = ks ? ev.filter(e => ks.includes(e.kind)) : ev;
+  $("events").innerHTML = shown.length ? shown.map(e => { const k = KIND[e.kind] || [e.kind, "var(--muted)"];
+    return `<li class="${e.kind}"><time>${fmtT(e.t)}</time><span class="kind" style="--c:${k[1]}">${k[0]}</span>` +
+      `<span>${esc(eventText(e))}</span></li>`; }).join("") : '<li class="empty-note">해당 이벤트가 없습니다</li>';
+}
+
+function renderNotify(d) {
+  const recs = d.detections || [], sent = recs.filter(r => r.notified), failed = recs.filter(r => r.notified === false);
+  $("nKpis").innerHTML = kpi("휴대폰 알림", ntfyTopic ? "켜짐" : "꺼짐", ntfyTopic ? "낙상 때 긴급 푸시" : "토픽을 만들고 구독하세요", ntfyTopic ? "good" : "bad") +
+    kpi("보낸 알림", `${ntfyTopic ? sent.length : 0}건`, "이번 실행 중") +
+    kpi("전송 실패", `${failed.length}건`, "인터넷 연결 확인", failed.length ? "bad" : "");
+  const r = recs[0];
+  $("notifPreview").textContent = `${r?.wall || new Date().toLocaleString("sv-SE")} 낙상이 감지되었습니다`;
+  const ACT = { confirmed: "응급 확인", false_alarm: "오탐지" };
+  $("sendLog").innerHTML = recs.length ? recs.map(x => `<tr><td>#${x.id}</td><td>${esc(x.wall || "")}</td>` +
+    `<td><span class="st" style="--c:${x.notified ? "var(--ok)" : "var(--fall)"}">${x.notified ? (ntfyTopic ? "전송" : "토픽 없음") : "실패"}</span></td>` +
+    `<td>${ACT[x.action] || "미처리"}</td></tr>`).join("") : '<tr><td colspan="4" class="empty-note">아직 보낸 알림이 없습니다</td></tr>';
 }
 
 // viridis-like colour map for 1..255 (0 = no data)
@@ -653,13 +1197,11 @@ function stepGuide(items, i, inStep) {
   const t = STEP_TEXT[planText(items)]?.[i];
   return t ? { now: t[1], detail: t[2] } : guideFor(items, i, inStep);
 }
-const PLAN_CARDS = [["all", "종합", "전부 3번 반복 · 낙상 6회"], ["std", "표준", "빈 방 · 움직임 · 정지 · 낙상 3회"], ["daily", "일상만", "빈 방 · 움직임 · 정지"],
-  ["fall", "낙상만", "낙상 5회"], ["test", "시험", "장비 확인용"], ["custom", "직접 만들기", "단계를 골라서"],
-  ["", "자유", "계획 없이 버튼으로"]];
+const PLAN_CARDS = [["all", "종합"], ["daily", "일상만"], ["fall", "낙상만"], ["", "자유"]];
 let planSel = "all";
-$("planCards").innerHTML = PLAN_CARDS.map(([v, t, sub]) => {
+$("planCards").innerHTML = PLAN_CARDS.map(([v, t]) => {
   const sec = parsePlan(PLANS[v] || "").reduce((a, s) => a + s.seconds, 0);
-  return `<button type="button" data-v="${v}">${t}${sec ? `<b>약 ${fmtDur(sec)}</b>` : ""}<small>${sub}</small></button>`;
+  return `<button type="button" data-v="${v}">${t}${sec ? `<b>${fmtDur(sec)}</b>` : ""}</button>`;
 }).join("");
 $("planCards").onclick = e => { const b = e.target.closest("button"); if (b) { planSel = b.dataset.v; setPlan(); } };
 $("condSeg").onclick = e => {
@@ -718,6 +1260,15 @@ function renderCollect(d) {
   const c = d.collect;
   if (!c) { $("collectCard").innerHTML = '<p class="empty-note">이 대시보드는 수집 기능 없이 실행됐습니다</p>'; return; }
   collecting = c.recording;
+  {
+    const on = d.receivers.filter(r => r.connected), ok = on.length >= 3 && on.every(r => r.rate >= 40);
+    $("cKpis").innerHTML = (c.recording
+      ? kpi("수집 중", c.session, `경과 ${fmtT(c.elapsed_s)}`, "bad") + kpi("패킷", c.packets, "이번 세션")
+      : kpi("장비 준비", ok ? "준비됨" : "확인 필요", `수신기 ${on.length}/3 · 40/s 이상`, ok ? "good" : "bad") +
+        kpi("다음 세션", c.next_session || "-", "자동으로 채워짐")) +
+      kpi("저장 위치", c.synced ? "Drive" : "이 PC", c.synced ? "팀 폴더에 자동 공유" : "Drive에 직접 올려야 함", c.synced ? "good" : "bad") +
+      kpi("최근 수집", `${(c.recent || []).length}세션`, (c.recent || [])[0] ? `마지막 ${c.recent[0].session}` : "이번 실행 중 없음");
+  }
   $("colSetup").hidden = c.recording; $("colRun").hidden = !c.recording;
   const where = $("colWhere");
   where.textContent = c.synced ? `Drive 자동 저장 · ${c.root}` : `Drive 폴더가 아님 · 이 PC에만 저장 · ${c.root}`;
@@ -730,17 +1281,13 @@ function renderCollect(d) {
     // suggest the next free ID once, and again whenever the typed ID has just been used (saved from any device)
     const used = (c.recent || []).some(s => s.session === $("fSession").value.trim());
     if ((!suggested || used) && c.next_session) { $("fSession").value = c.next_session; suggested = true; }
-    const on = d.receivers.filter(r => r.connected), lossy = on.filter(r => r.lost > 0);
+    const on = d.receivers.filter(r => r.connected);
     // usable frames/s: beamformed frames are dropped (pi/ingest/esp.py), so a good link can show ~50/s
     const fast = on.length && on.every(r => r.rate >= 40);
     const ready = on.length >= 3 && fast;  // loss is cumulative since start, so it only shows, never blocks
     $("colSetup").classList.toggle("locked", !ready);
     $("colStart").disabled = !ready;
     $("colStart").textContent = ready ? "수집 시작" : "장비 확인 필요";
-    $("colCheck").innerHTML =
-      `<span class="chip ${on.length >= 3 ? "ok" : "bad"}">수신기 ${on.length}/3</span>` +
-      `<span class="chip ${fast ? "ok" : "bad"}">속도 ${on.length ? Math.round(Math.min(...on.map(r => r.rate))) + "/s" : "-"}</span>` +
-      `<span class="chip ${lossy.length ? "bad" : "ok"}">손실 ${lossy.length ? lossy.reduce((a, r) => a + r.lost, 0) : 0}</span>`;
     countTimers.forEach(clearTimeout); countTimers = [];
     lastStep = lastCount = spokenKey = countedStep = null;
     return;
@@ -799,10 +1346,55 @@ function renderGuide(p) {
 }
 
 // ---------- polling ----------
+// sidebar: every screen's one-line status, refreshed on every poll whichever screen is open
+function nav(id, text, c, hot = false) {  // the item shows only its name; details in the tooltip
+  $("n" + id).title = text; $("n" + id).classList.toggle("hot", hot);
+}
+const PRES = { waiting: ["재실 판정 전", "var(--unknown)"], present: ["재실", "var(--ok)"], absent: ["퇴실", "var(--accent)"] };
+function renderNav(d) {
+  nav("Status", d.state ? `${name(d.state)} · ${fmtDur(d.since || 0)}째` : "신호 없음",
+      d.state ? color(d.state) : "var(--unknown)", d.state === "fall");
+  const recs = d.detections || [], open = recs.filter(r => !r.action).length;
+  nav("Alerts", d.alert ? "낙상 감지! 확인 필요" : open ? `미처리 ${open}건` : recs.length ? `기록 ${recs.length}건 · 모두 처리` : "기록 없음",
+      d.alert || open ? "var(--fall)" : "var(--ok)", !!(d.alert || open));
+  const devs = (d.devices || []).filter(x => x.registered), cal = devs.filter(x => x.status === "calibrating");
+  const newRx = (d.devices || []).filter(x => !x.registered).length;
+  nav("Devices", cal.length ? `캘리브레이션 중 ${Math.ceil(Math.max(...cal.map(x => x.cal_left_s)))}초`
+      : devs.length ? `${devs.filter(x => x.status === "online").length}/${devs.length}대 온라인` + (newRx ? ` · 새 장치 ${newRx}` : "")
+      : newRx ? `새 장치 ${newRx}대 · 추가하세요` : "장치 없음",
+      cal.length ? "var(--warn)" : devs.length && devs.every(x => x.status === "online") ? "var(--ok)" : "var(--down)",
+      !cal.length && !devs.length && newRx > 0);
+  nav("Notify", ntfyTopic === undefined ? "확인 중" : ntfyTopic ? "휴대폰 알림 켜짐" : "토픽 없음",
+      ntfyTopic ? "var(--ok)" : "var(--unknown)");
+  const on = d.receivers.filter(r => r.connected).length;
+  nav("Signal", `수신기 ${on}/3` + (on ? ` · ${Math.round(Math.min(...d.receivers.filter(r => r.connected).map(r => r.rate)))}/s` : ""),
+      on >= 3 ? "var(--ok)" : "var(--down)", on < 3);
+  const lh = d.learn?.history?.at(-1);
+  nav("Model", d.learn?.running ? "학습 중" : lh ? `탐지 ${pct(lh.cv.recall)} · 오탐 ${pct(lh.cv.false_alarm)}` : "학습 기록 없음",
+      "var(--accent)", !!d.learn?.error);
+  const c = d.collect;
+  nav("Collect", !c ? "사용 안 함" : c.recording ? `기록 중 · ${c.session} · ${fmtT(c.elapsed_s)}` : "대기",
+      c?.recording ? "var(--fall)" : "var(--unknown)");
+
+  // top bar and the fall box
+  const chip = (id, text, c) => { $(id).textContent = text; $(id).style.setProperty("--c", c); };
+  chip("chipFall", d.state === "fall" ? "낙상" : d.state ? "일상" : "신호 없음", d.state ? color(d.state) : "var(--unknown)");
+  const p = PRES[d.presence?.state || "waiting"];
+  chip("chipPresence", p[0], p[1]);
+  chip("chipOnline", on ? "온라인" : "오프라인", on ? "var(--ok)" : "var(--down)");
+}
+
 function render(d) {
+  renderNav(d);
   renderAlert(d);
   if (tab === "status") renderStatus(d);
+  if (tab === "status" || tab === "alerts") renderKpis(d);
   if (tab === "signal") renderSignalStats(d);
+  if (tab === "alerts") renderEvents(d);
+  if (tab === "notify") renderNotify(d);
+  calibrating = (d.devices || []).some(x => x.status === "calibrating");
+  if (tab === "devices") renderDevices(d);
+  if (tab === "model") renderModel(d);
   renderCollect(d);  // also tracks `collecting` for the poll rate and keys
 }
 let busy = false;
@@ -812,13 +1404,14 @@ async function poll() {
   try {
     last = await (await fetch("/api/state", { cache: "no-store" })).json();
     render(last);
-    conn.textContent = ""; conn.className = "";  // only shown when the server is unreachable
+    conn.textContent = "시스템 정상"; conn.className = ""; $("sysDot").style.setProperty("--c", "var(--ok)");
   } catch (e) {
-    conn.textContent = "서버 연결 끊김"; conn.className = "bad";
+    conn.textContent = "서버 연결 끊김"; conn.className = "bad"; $("sysDot").style.setProperty("--c", "var(--down)");
   } finally { busy = false; }
 }
 applyTab();
-(function loop() { poll(); setTimeout(loop, collecting ? 300 : 1000); })();  // faster while recording for the countdown
+(function loop() { poll(); setTimeout(loop, collecting || calibrating ? 300 : 1000); })();
+(function clock() { $("sysTime").textContent = new Date().toLocaleString("sv-SE"); setTimeout(clock, 1000); })();  // faster while recording for the countdown
 window.addEventListener("resize", () => last && render(last));
 </script>
 </body>

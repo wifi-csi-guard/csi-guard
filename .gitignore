@@ -29,3 +29,5 @@ venv/
 Thumbs.db
 .env
 *.egg-info/
+*.task
+data/models/history/

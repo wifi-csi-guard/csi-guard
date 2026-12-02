@@ -6,11 +6,19 @@ Then open http://<pi or pc ip>:8000 on any device on the same network.
 
 GET  /                    the page (static/index.html)
 GET  /api/state           current snapshot as JSON (the page polls this every second)
+GET  /api/guide           docs/SETUP.md (the 설치 가이드 screen renders it)
 GET  /api/csi             recent amplitude per receiver, downsampled (?seconds=2..30, ?img=0 for motion only)
-POST /api/ack             acknowledge the active fall alert
+POST /api/ack             {action: "confirmed" | "false_alarm" | null, id?} guardian's answer to a fall alert
+GET  /api/notify          guardian phone alert settings (ntfy topic)
+POST /api/notify          {topic} or {new: true} -> set / generate the topic; POST /api/notify/test sends a test push
 POST /api/collect/start   {session, subject, layout, band, condition, note, plan} -> start recording
 POST /api/collect/label   {label: "empty" | "moving" | "still" | "fall" | null}
 POST /api/collect/stop    save the session (same files as `python -m pi.collect.record`)
+POST /api/devices/add       {rx_id, name, room} -> register a receiver and start its empty-room calibration
+POST /api/devices/calibrate {rx_id | null} -> calibrate one receiver, or all registered ones
+POST /api/devices/remove    {rx_id}
+POST /api/learn             retrain now on every session + guardian feedback (pi.models.feature.learn)
+POST /api/learn/auto        {on: bool} retrain automatically after each saved session / guardian answer
 """
 from __future__ import annotations
 
@@ -27,14 +35,16 @@ from urllib.parse import parse_qs, urlsplit
 from pi.config import DEFAULT_DASHBOARD, DEFAULT_DETECTOR, DEFAULT_INGEST, DashboardConfig, IngestConfig
 from pi.dashboard import csi_preview
 from pi.dashboard.collect import CollectController, CollectError
+from pi.dashboard.devices import DeviceError, Devices
 from pi.dashboard.state import DashboardState
 from pi.detector import live
 
 STATIC = Path(__file__).parent / "static"
+GUIDE = Path(__file__).resolve().parents[2] / "docs" / "SETUP.md"  # the 설치 가이드 screen shows this file
 MAX_BODY = 16 * 1024
 
 
-def make_handler(state: DashboardState, collect: CollectController | None = None):
+def make_handler(state: DashboardState, collect: CollectController | None = None, notifier=None):
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code: int, body: bytes, ctype: str) -> None:
             self.send_response(code)
@@ -68,7 +78,14 @@ def make_handler(state: DashboardState, collect: CollectController | None = None
                 snap = state.snapshot()
                 if collect:
                     snap["collect"] = collect.snapshot()
+                if state.learner:
+                    snap["learn"] = state.learner.snapshot()
                 self._json(200, snap)
+            elif path == "/api/guide":
+                self._send(200, GUIDE.read_bytes() if GUIDE.exists() else "# 가이드 없음".encode(),
+                           "text/markdown; charset=utf-8")
+            elif path == "/api/notify":
+                self._json(200, notifier.info() if notifier else {"topic": None})
             elif path == "/api/csi":
                 # ?seconds=2..30 (default 10), ?img=0 -> motion index only (status tab)
                 q = parse_qs(url.query)
@@ -85,8 +102,57 @@ def make_handler(state: DashboardState, collect: CollectController | None = None
         def do_POST(self):
             path = urlsplit(self.path).path
             if path == "/api/ack":
-                state.acknowledge()
+                try:
+                    body = self._body()
+                except CollectError as e:
+                    self._json(e.status, {"error": str(e)})
+                    return
+                action = body.get("action")
+                if action not in (None, "confirmed", "false_alarm"):
+                    self._json(400, {"error": "action: confirmed | false_alarm | null"})
+                    return
+                state.acknowledge(action, body.get("id"))
+                if action and state.learner:  # each guardian answer is a labeled example of this home
+                    state.learner.trigger("보호자 피드백")
                 self._send(200, b"{}", "application/json")
+            elif notifier and path in ("/api/notify", "/api/notify/test"):
+                try:
+                    body = self._body()
+                except CollectError as e:
+                    self._json(e.status, {"error": str(e)})
+                    return
+                if path == "/api/notify":
+                    topic = notifier.new_topic() if body.get("new") else str(body.get("topic", ""))[:64]
+                    notifier.configure(topic, body.get("dashboard_url"))
+                    state.add_event(f"보호자 알림 토픽 설정: {notifier.topic or '없음'}", kind="notify")
+                    self._json(200, notifier.info())
+                else:
+                    ok = notifier.send("테스트 알림", "WiFi Care 보호자 알림이 연결되었습니다", priority="default", tags="white_check_mark")
+                    state.add_event("테스트 알림 " + ("전송" if ok else f"실패: {notifier.last_error}"), kind="notify")
+                    self._json(200 if ok else 502, dict(notifier.info(), sent=ok))
+            elif state.devices and path in ("/api/devices/add", "/api/devices/calibrate", "/api/devices/remove"):
+                try:
+                    body, dev, now = self._body(), state.devices, state.clock()
+                    if path == "/api/devices/add":
+                        dev.add(body.get("rx_id"), body.get("name"), body.get("room"), now)
+                    elif path == "/api/devices/calibrate":
+                        dev.calibrate(body.get("rx_id"), now)
+                    else:
+                        dev.remove(body.get("rx_id"))
+                    self._json(200, {})
+                except (CollectError, DeviceError) as e:
+                    self._json(getattr(e, "status", 400), {"error": str(e)})
+            elif state.learner and path in ("/api/learn", "/api/learn/auto"):
+                try:
+                    body = self._body()
+                except CollectError as e:
+                    self._json(e.status, {"error": str(e)})
+                    return
+                if path == "/api/learn":
+                    state.learner.trigger("수동 학습", manual=True)
+                else:
+                    state.learner.auto = bool(body.get("on"))
+                self._json(200, state.learner.snapshot())
             elif collect and path.startswith("/api/collect/"):
                 try:
                     if path == "/api/collect/start":
@@ -95,7 +161,10 @@ def make_handler(state: DashboardState, collect: CollectController | None = None
                         collect.set_label(self._body().get("label"))
                         self._json(200, {})
                     elif path == "/api/collect/stop":
-                        self._json(200, collect.stop())
+                        saved = collect.stop()
+                        if state.learner:  # more data -> retrain (deployed only if it still meets the targets)
+                            state.learner.trigger(f"새 세션 {saved.get('session', '')}")
+                        self._json(200, saved)
                     else:
                         self._send(404, b"not found", "text/plain")
                 except CollectError as e:
@@ -110,8 +179,8 @@ def make_handler(state: DashboardState, collect: CollectController | None = None
 
 
 def start_http(state: DashboardState, port: int, host: str = "0.0.0.0",
-               collect: CollectController | None = None) -> ThreadingHTTPServer:
-    httpd = ThreadingHTTPServer((host, port), make_handler(state, collect))
+               collect: CollectController | None = None, notifier=None) -> ThreadingHTTPServer:
+    httpd = ThreadingHTTPServer((host, port), make_handler(state, collect, notifier))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return httpd
 
@@ -154,11 +223,14 @@ def main() -> None:
     ap.add_argument("--fall-model", default="data/models/fall_event.pkl", help="event-level fall model, if trained")
     args = ap.parse_args()
 
-    state = DashboardState(DashboardConfig(http_port=args.http), notifiers=[print_alert])
+    from pi.dashboard.notify import NtfyNotifier
+    notifier = NtfyNotifier()  # topic set from the page (signal tab), kept in data/processed/notify.json
+    state = DashboardState(DashboardConfig(http_port=args.http), notifiers=[print_alert, notifier],
+                           records_path="data/processed/detections.jsonl")
     synced = drive is not None and Path(args.sessions_root).resolve().is_relative_to(drive.resolve())
     collect = CollectController(args.sessions_root, args.sessions_csv, on_event=state.add_event, synced=synced)
     collect.start_ticker()
-    httpd = start_http(state, args.http, collect=collect)
+    httpd = start_http(state, args.http, collect=collect, notifier=notifier)
     fall_events = None
     if Path(args.fall_model).exists():  # event-level fall detector (pi.models.feature.fall_event)
         import pickle
@@ -166,6 +238,18 @@ def main() -> None:
         from pi.models.feature.fall_event import LiveFallEvents
         with open(args.fall_model, "rb") as f:
             fall_events = LiveFallEvents(pickle.load(f))  # ponytail: pickle runs code; only our own models
+    state.fall_events = fall_events
+    # device settings: names, empty-room calibration (seeds the fall detector's baseline), presence
+    state.devices = Devices(on_event=lambda text: state.add_event(text, kind="device"),
+                            on_calibrated=fall_events.set_baseline if fall_events else None)
+    if fall_events:  # learning loop: new sessions and guardian answers retrain the fall model
+        from pi.models.feature.learn import Learner
+
+        def use_model(model):
+            fall_events.model = model  # hot swap: the detector reads it on its next decision
+
+        state.learner = Learner(args.sessions_root, on_model=use_model,
+                                on_event=lambda text: state.add_event(text, kind="learn"))
     if args.model is None and not fall_events:
         args.model = "data/models/cnn_wifall.pt"
     print(f"states: {args.model or 'fall / everyday only'}, falls: {args.fall_model if fall_events else 'window model'}",

@@ -234,9 +234,9 @@ def run(model, cfg: DetectorConfig = DEFAULT_DETECTOR, ingest_cfg: IngestConfig 
     try:
         while duration_s is None or time.monotonic() - t0 < duration_s:
             try:
-                data, _ = sock.recvfrom(2048)
+                data, addr = sock.recvfrom(2048)
                 t_rx = time.monotonic()
-                core.handle(data, t_rx)
+                core.handle(data, t_rx, addr)
                 if on_packet:
                     on_packet(data, t_rx)
             except socket.timeout:
