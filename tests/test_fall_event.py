@@ -35,7 +35,10 @@ class Stub:
 def test_live_events_report_the_fall_once_after_the_stillness():
     rng = np.random.default_rng(0)
     t, csi = frames(rng, 60)
+    warm = fe.LiveFallEvents(Stub())  # default: the first 30 calls only calibrate the quiet baseline
+    assert all(warm.check({r: (t[t <= n], csi[t <= n]) for r in (1, 2, 3)}, n) is None for n in np.arange(10, 39, 1.0))
     live = fe.LiveFallEvents(Stub())
+    live.WARMUP_CALLS = 0
     found = []
     for now in np.arange(10, 60, 1.0):
         m = t <= now

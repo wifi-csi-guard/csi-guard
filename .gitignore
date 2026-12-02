@@ -29,3 +29,4 @@ venv/
 Thumbs.db
 .env
 *.egg-info/
+*.task

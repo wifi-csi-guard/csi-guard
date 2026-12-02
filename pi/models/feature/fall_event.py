@@ -166,6 +166,8 @@ class LiveFallEvents:
     window, so walking for 20 s doesn't raise it. Each event is judged once, DECIDE_AFTER_S after it ends.
     """
     HISTORY_S = 20.0
+    WARMUP_CALLS = 30  # calibration: the first ~30 s only collect the quiet baseline (replay of S108: 4 false
+    #                    alarms in the first 25 s without it)
 
     def __init__(self, model: FallEventModel, quiet_memory: int = 300):
         self.model = model
@@ -189,9 +191,12 @@ class LiveFallEvents:
             if np.isfinite(recent).any():
                 q.append(float(np.nanmedian(recent)))
             base[rx] = float(np.percentile(q, 10)) if q else baseline(m)
+        if min(len(q) for q in self._quiet.values()) < self.WARMUP_CALLS:
+            return None
         found = None
         for a, b in find_events(grid, series, base):
-            if b <= self.done_until + STEP_S or b + DECIDE_AFTER_S > now:  # the grid moves each call: allow one step
+            # an event cut by the moving 20 s window ends a little later each call: same event within MERGE_S
+            if b <= self.done_until + MERGE_S or b + DECIDE_AFTER_S > now:
                 continue
             self.done_until = b
             p = float(self.model.proba(event_features(grid, series, base, a, b))[0])
