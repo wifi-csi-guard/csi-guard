@@ -42,6 +42,11 @@
   #alert.on { display: flex; animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .75; } }
   #alert strong { font-size: 20px; }
+  .alertbtns { display: flex; gap: 8px; flex-shrink: 0; }
+  #alert button.ghost { background: transparent; color: #fff; border: 1px solid #fff; }
+  .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .tbl th, .tbl td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  #ntfyTopic { font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 3px; background: var(--bg); color: var(--text); }
   #alert button { background: #fff; color: var(--fall); border: 0; border-radius: 3px; padding: 10px 16px;
                   font-weight: 700; font-size: 15px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
 
@@ -187,7 +192,7 @@
 <main>
   <div id="alert" role="alert">
     <div><strong>낙상 감지</strong><div id="alertMeta"></div></div>
-    <button id="ack">확인</button>
+    <div class="alertbtns"><button id="ackOk">응급 확인</button><button id="ackFalse" class="ghost">오탐지</button></div>
   </div>
 
   <!-- ① 상태: 보호자 · 시연 -->
@@ -226,6 +231,19 @@
       <div class="card wide">
         <h2>기록</h2>
         <ul id="events"><li class="empty-note">기록 없음</li></ul>
+      </div>
+      <div class="card">
+        <h2>낙상 감지 기록</h2>
+        <table class="tbl"><thead><tr><th>번호</th><th>시각</th><th>신뢰도</th><th>보호자 조치</th></tr></thead>
+          <tbody id="detections"></tbody></table>
+      </div>
+      <div class="card">
+        <h2>보호자 알림 (휴대폰)</h2>
+        <p class="empty-note">휴대폰에 ntfy 앱을 설치하고 아래 토픽을 구독하면 낙상 때 긴급 알림이 옵니다</p>
+        <div class="row"><input id="ntfyTopic" placeholder="토픽 (예: csi-guard-…)" style="flex:1">
+          <button class="btn small" id="ntfySave">저장</button><button class="btn small" id="ntfyNew">새로 만들기</button>
+          <button class="btn small" id="ntfyTest">테스트 알림</button></div>
+        <div id="ntfyInfo" class="empty-note"></div>
       </div>
     </div>
   </section>
@@ -381,7 +399,27 @@ function setFigure(state) {
 
 // ---------- status tab ----------
 const RX_COLORS = ["#2f7de1", "#e08a1e", "#8e5bd8", "#14a3a3", "#c2417f"];  // one line per receiver
-$("ack").onclick = () => fetch("/api/ack", { method: "POST" }).then(poll);
+const ack = (action, id) => fetch("/api/ack", { method: "POST", headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ action, id }) }).then(poll);
+$("ackOk").onclick = () => ack("confirmed");
+$("ackFalse").onclick = () => ack("false_alarm");
+$("detections").addEventListener("change", e => {  // correct an earlier decision in the history
+  const sel = e.target.closest("select[data-id]");
+  if (sel) ack(sel.value || null, +sel.dataset.id);
+});
+async function notifyCall(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (d.topic !== undefined) $("ntfyTopic").value = d.topic || "";
+  $("ntfyInfo").textContent = d.sent === true ? "테스트 알림을 보냈습니다. 휴대폰을 확인하세요"
+    : d.sent === false ? `전송 실패: ${d.last_error || "인터넷 연결을 확인하세요"}`
+    : d.topic ? `구독 주소: ${d.subscribe_url}` : "토픽이 없습니다. '새로 만들기'를 누르세요";
+}
+$("ntfySave").onclick = () => notifyCall("/api/notify", { topic: $("ntfyTopic").value, dashboard_url: location.origin });
+$("ntfyNew").onclick = () => notifyCall("/api/notify", { new: true, dashboard_url: location.origin });
+$("ntfyTest").onclick = () => notifyCall("/api/notify/test", {});
+notifyCall("/api/notify");
 
 function renderStatus(d) {
   setFigure(d.state);
@@ -422,9 +460,21 @@ function drawLive(rx) {
     `<span><span class="dot" style="background:${RX_COLORS[k % RX_COLORS.length]}"></span>rx${id}</span>`).join("");
 }
 
+let lastRecKey = null;
 function renderAlert(d) {
   $("alert").classList.toggle("on", !!d.alert);
-  if (d.alert) $("alertMeta").textContent = `${fmtT(d.alert.t)}에 감지 · 확인을 누르면 사라집니다`;
+  if (d.alert) $("alertMeta").textContent = `${d.alert.wall || fmtT(d.alert.t)} · 신뢰도 ` +
+    `${d.alert.confidence != null ? Math.round(d.alert.confidence * 100) + "%" : "-"}` +
+    `${d.alert.notified === false ? " · 휴대폰 알림 실패" : ""}`;
+  const ACT = { confirmed: "응급 확인", false_alarm: "오탐지" };
+  const recKey = JSON.stringify(d.detections || []);
+  if (recKey === lastRecKey) return;  // re-rendering every poll would close an open dropdown
+  lastRecKey = recKey;
+  $("detections").innerHTML = (d.detections || []).length ? d.detections.map(r =>
+    `<tr><td>#${r.id}</td><td>${esc(r.wall || "")}</td><td class="num">${r.confidence != null ? Math.round(r.confidence * 100) + "%" : "-"}</td>` +
+    `<td><select data-id="${r.id}"><option value="">미처리</option>` +
+    Object.entries(ACT).map(([k, v]) => `<option value="${k}"${r.action === k ? " selected" : ""}>${v}</option>`).join("") +
+    `</select></td></tr>`).join("") : '<tr><td colspan="4" class="empty-note">아직 없음</td></tr>';
 }
 
 // ---------- signal tab ----------

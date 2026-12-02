@@ -7,7 +7,9 @@ Then open http://<pi or pc ip>:8000 on any device on the same network.
 GET  /                    the page (static/index.html)
 GET  /api/state           current snapshot as JSON (the page polls this every second)
 GET  /api/csi             recent amplitude per receiver, downsampled (?seconds=2..30, ?img=0 for motion only)
-POST /api/ack             acknowledge the active fall alert
+POST /api/ack             {action: "confirmed" | "false_alarm" | null, id?} guardian's answer to a fall alert
+GET  /api/notify          guardian phone alert settings (ntfy topic)
+POST /api/notify          {topic} or {new: true} -> set / generate the topic; POST /api/notify/test sends a test push
 POST /api/collect/start   {session, subject, layout, band, condition, note, plan} -> start recording
 POST /api/collect/label   {label: "empty" | "moving" | "still" | "fall" | null}
 POST /api/collect/stop    save the session (same files as `python -m pi.collect.record`)
@@ -34,7 +36,7 @@ STATIC = Path(__file__).parent / "static"
 MAX_BODY = 16 * 1024
 
 
-def make_handler(state: DashboardState, collect: CollectController | None = None):
+def make_handler(state: DashboardState, collect: CollectController | None = None, notifier=None):
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code: int, body: bytes, ctype: str) -> None:
             self.send_response(code)
@@ -69,6 +71,8 @@ def make_handler(state: DashboardState, collect: CollectController | None = None
                 if collect:
                     snap["collect"] = collect.snapshot()
                 self._json(200, snap)
+            elif path == "/api/notify":
+                self._json(200, notifier.info() if notifier else {"topic": None})
             elif path == "/api/csi":
                 # ?seconds=2..30 (default 10), ?img=0 -> motion index only (status tab)
                 q = parse_qs(url.query)
@@ -85,8 +89,32 @@ def make_handler(state: DashboardState, collect: CollectController | None = None
         def do_POST(self):
             path = urlsplit(self.path).path
             if path == "/api/ack":
-                state.acknowledge()
+                try:
+                    body = self._body()
+                except CollectError as e:
+                    self._json(e.status, {"error": str(e)})
+                    return
+                action = body.get("action")
+                if action not in (None, "confirmed", "false_alarm"):
+                    self._json(400, {"error": "action: confirmed | false_alarm | null"})
+                    return
+                state.acknowledge(action, body.get("id"))
                 self._send(200, b"{}", "application/json")
+            elif notifier and path in ("/api/notify", "/api/notify/test"):
+                try:
+                    body = self._body()
+                except CollectError as e:
+                    self._json(e.status, {"error": str(e)})
+                    return
+                if path == "/api/notify":
+                    topic = notifier.new_topic() if body.get("new") else str(body.get("topic", ""))[:64]
+                    notifier.configure(topic, body.get("dashboard_url"))
+                    state.add_event(f"보호자 알림 토픽 설정: {notifier.topic or '없음'}", kind="notify")
+                    self._json(200, notifier.info())
+                else:
+                    ok = notifier.send("테스트 알림", "csi-guard 보호자 알림이 연결되었습니다", priority="default", tags="white_check_mark")
+                    state.add_event("테스트 알림 " + ("전송" if ok else f"실패: {notifier.last_error}"), kind="notify")
+                    self._json(200 if ok else 502, dict(notifier.info(), sent=ok))
             elif collect and path.startswith("/api/collect/"):
                 try:
                     if path == "/api/collect/start":
@@ -110,8 +138,8 @@ def make_handler(state: DashboardState, collect: CollectController | None = None
 
 
 def start_http(state: DashboardState, port: int, host: str = "0.0.0.0",
-               collect: CollectController | None = None) -> ThreadingHTTPServer:
-    httpd = ThreadingHTTPServer((host, port), make_handler(state, collect))
+               collect: CollectController | None = None, notifier=None) -> ThreadingHTTPServer:
+    httpd = ThreadingHTTPServer((host, port), make_handler(state, collect, notifier))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return httpd
 
@@ -154,11 +182,14 @@ def main() -> None:
     ap.add_argument("--fall-model", default="data/models/fall_event.pkl", help="event-level fall model, if trained")
     args = ap.parse_args()
 
-    state = DashboardState(DashboardConfig(http_port=args.http), notifiers=[print_alert])
+    from pi.dashboard.notify import NtfyNotifier
+    notifier = NtfyNotifier()  # topic set from the page (signal tab), kept in data/processed/notify.json
+    state = DashboardState(DashboardConfig(http_port=args.http), notifiers=[print_alert, notifier],
+                           records_path="data/processed/detections.jsonl")
     synced = drive is not None and Path(args.sessions_root).resolve().is_relative_to(drive.resolve())
     collect = CollectController(args.sessions_root, args.sessions_csv, on_event=state.add_event, synced=synced)
     collect.start_ticker()
-    httpd = start_http(state, args.http, collect=collect)
+    httpd = start_http(state, args.http, collect=collect, notifier=notifier)
     fall_events = None
     if Path(args.fall_model).exists():  # event-level fall detector (pi.models.feature.fall_event)
         import pickle
