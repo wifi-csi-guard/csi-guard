@@ -140,7 +140,7 @@ def make_handler(state: DashboardState, collect: CollectController | None = None
                     if path == "/api/devices/add":
                         dev.add(body.get("rx_id"), body.get("name"), body.get("room"), now)
                     elif path == "/api/devices/calibrate":
-                        dev.calibrate(body.get("rx_id"), now)
+                        dev.calibrate(body.get("rx_id"), now, state.core)
                     else:
                         dev.remove(body.get("rx_id"))
                     self._json(200, {})

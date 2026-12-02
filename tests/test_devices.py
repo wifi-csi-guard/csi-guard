@@ -42,10 +42,12 @@ def test_add_calibrates_then_presence_follows_motion(tmp_path):
     seeded, said = [], []
     core = Core()
     dev = Devices(tmp_path / "devices.json", on_calibrated=lambda rx, b: seeded.append((rx, b)), on_event=said.append,
-                  calibration_s=10, presence_timeout_s=5)
+                  calibration_s=10, presence_timeout_s=5, required=1)
     assert dev.snapshot(core, 0, None)["devices"][0]["status"] == "new"  # seen over Wi-Fi, not registered yet
     assert dev.snapshot(core, 0, None)["presence"]["state"] == "waiting"
     dev.add(1, " 수신기 A ", "거실", now=0.0)
+    assert dev.snapshot(core, 0.0, None)["devices"][0]["status"] == "online"  # registering doesn't calibrate
+    dev.calibrate(None, now=0.0, core=core)
     snap = dev.snapshot(core, 4.0, None)["devices"][0]
     assert snap["status"] == "calibrating" and snap["name"] == "수신기 A" and snap["cal_left_s"] == 6.0
 
@@ -99,9 +101,9 @@ def test_device_endpoints(tmp_path):
         assert post("/api/devices/add", {"rx_id": 1, "name": "", "room": "거실"}) == 400
         assert post("/api/devices/add", {"rx_id": 1, "name": "A", "room": "거실"}) == 200
         snap = json.loads(urllib.request.urlopen(base + "/api/state").read())
-        assert snap["devices"][0]["status"] == "calibrating" and snap["presence"]["state"] == "waiting"
+        assert snap["devices"][0]["status"] == "online" and snap["presence"]["state"] == "waiting"
         assert snap["engine"]["fall"]["loaded"] is False and "ingest" in snap
-        assert post("/api/devices/calibrate", {"rx_id": None}) == 200
+        assert post("/api/devices/calibrate", {"rx_id": None}) == 400  # 1 of the 3 receivers
         assert post("/api/devices/remove", {"rx_id": 1}) == 200
         assert post("/api/devices/remove", {"rx_id": 1}) == 400
         guide = urllib.request.urlopen(base + "/api/guide").read().decode("utf-8")

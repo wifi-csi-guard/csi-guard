@@ -222,6 +222,9 @@
   .pw .linkbtn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); }
   .addstep .btn { margin-top: 12px; }
   .form2.one-col { grid-template-columns: 1fr; }
+  .calready { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .calready .stephead { margin-bottom: 0; }
+  .calready .stephead small { margin-left: auto; font-weight: 700; }
 
   /* event timeline */
   .filters { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -544,7 +547,7 @@
     <div class="card">
       <h2>새 장치 추가</h2>
       <ol class="flow" id="addFlow">
-        <li><span>1</span>수신기 전원 켜기</li><li><span>2</span>Wi-Fi 연결</li><li><span>3</span>등록 · 캘리브레이션</li>
+        <li><span>1</span>수신기 전원 켜기</li><li><span>2</span>Wi-Fi 연결</li><li><span>3</span>등록</li><li><span>4</span>빈 방 캘리브레이션</li>
       </ol>
       <p class="flowhint" id="addHint"></p>
       <div class="adds">
@@ -561,13 +564,17 @@
           <div class="warn" id="bleMsg"></div>
         </section>
         <section class="addstep" id="regStep">
-          <div class="stephead"><b>등록 · 캘리브레이션</b></div>
+          <div class="stephead"><b>등록</b></div>
           <div class="form2 one-col">
             <label>수신기<select id="addRx"></select></label>
             <label>이름<input id="addName" maxlength="20" placeholder="예: 수신기 A"></label>
             <label>공간<input id="addRoom" maxlength="20" placeholder="예: 거실"></label>
           </div>
-          <button class="btn" id="addBtn">추가 후 캘리브레이션 시작</button>
+          <button class="btn" id="addBtn">등록</button>
+          <div class="calready" id="calReady">
+            <div class="stephead"><b>빈 방 캘리브레이션</b><small id="calCount"></small></div>
+            <button class="btn" id="calStart">전체 캘리브레이션 (60초)</button>
+          </div>
           <div class="warn" id="devError"></div>
         </section>
       </div>
@@ -845,7 +852,7 @@ $("addBtn").onclick = async () => {
     devSel = rx; $("addName").value = ""; $("addRoom").value = ""; addKey = null;
   }
 };
-$("calAll").onclick = () => devPost("/api/devices/calibrate", { rx_id: null });
+$("calAll").onclick = $("calStart").onclick = () => devPost("/api/devices/calibrate", { rx_id: null });
 $("devBody").onclick = e => { const tr = e.target.closest("tr[data-rx]"); if (tr) { devSel = +tr.dataset.rx; last && renderDevices(last); } };
 $("devDetail").onclick = e => {
   const b = e.target.closest("button[data-act]"); if (!b) return;
@@ -911,19 +918,30 @@ function renderBle(b) {
 }
 
 // which step of adding a receiver the user is on, and one line saying what to do now
+const NEED = 3;  // receivers the empty-room calibration needs (pi/dashboard/devices.py REQUIRED)
 function renderAddFlow(d) {
   const b = d.ble, devs = d.devices || [], found = b?.found?.length || 0;
   const unreg = devs.filter(x => !x.registered).length, regs = devs.filter(x => x.registered);
+  const on = regs.filter(x => x.status === "online" || x.status === "calibrating").length;
+  const calib = regs.filter(x => x.status === "calibrating"), ready = regs.length >= NEED && on === regs.length;
+  const done = ready && regs.every(x => x.calibration) && !calib.length;
   let step, hint;
-  if (unreg) { step = 3; hint = `Wi-Fi에 연결된 새 수신기 ${unreg}대: 이름과 공간을 넣고 '추가 후 캘리브레이션 시작'을 누르세요 (방을 비우고 60초)`; }
+  if (unreg) { step = 3; hint = `Wi-Fi에 연결된 새 수신기 ${unreg}대: 이름과 공간을 넣고 '등록'을 누르세요`; }
   else if (b?.running) { step = 2; hint = "수신기에 Wi-Fi를 보내는 중입니다…"; }
   else if (found) { step = 2; hint = `수신기 ${found}대를 찾았습니다. 비밀번호를 입력하고 'Wi-Fi 연결'을 누르세요`; }
-  else if (regs.length) { step = 4; hint = `수신기 ${regs.length}대 등록 완료. 새 수신기를 추가하려면 전원을 켜세요`; }
-  else { step = 1; hint = "수신기 전원을 켜세요. 20초 안에 아래에 자동으로 나타납니다"; }
+  else if (regs.length < NEED) { step = 1; hint = regs.length ? `수신기 ${regs.length}/${NEED}대 등록됨. 나머지 수신기 전원을 켜세요`
+    : "수신기 전원을 켜세요. 20초 안에 아래에 자동으로 나타납니다"; }
+  else if (calib.length) { step = 4; hint = `캘리브레이션 중 · 방을 비워 주세요 (남은 ${Math.ceil(Math.max(...calib.map(x => x.cal_left_s)))}초)`; }
+  else if (!ready) { step = 4; hint = `수신기 ${NEED}대가 모두 연결되면 캘리브레이션할 수 있습니다 (현재 ${on}/${regs.length})`; }
+  else if (!done) { step = 4; hint = "수신기가 모두 연결됐습니다. 방을 비우고 '전체 캘리브레이션'을 누르세요"; }
+  else { step = 5; hint = `수신기 ${regs.length}대 준비 완료 · 낙상 감지 중`; }
+  $("calCount").textContent = `${on}/${Math.max(NEED, regs.length)} 연결`;
+  $("calStart").disabled = $("calAll").disabled = !ready || !!calib.length;
+  $("calStart").textContent = calib.length ? "캘리브레이션 중…" : done ? "다시 캘리브레이션 (60초)" : "전체 캘리브레이션 (60초)";
   [...$("addFlow").children].forEach((li, k) => { li.className = k + 1 < step ? "done" : k + 1 === step ? "now" : ""; });
   $("addHint").textContent = hint;
   $("bleCard").classList.toggle("focus", step <= 2);
-  $("regStep").classList.toggle("focus", step === 3);
+  $("regStep").classList.toggle("focus", step === 3 || step === 4);
 }
 
 function renderDevices(d) {
