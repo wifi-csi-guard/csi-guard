@@ -174,6 +174,14 @@ class LiveFallEvents:
         self.done_until = -np.inf  # events ending at or before this were judged already
         self._quiet: dict[int, deque] = {}
         self._memory = quiet_memory
+        self.judged = self.waiting = 0  # events judged / calls before the baseline was ready
+
+    def set_baseline(self, rx: int, level: float) -> None:
+        """Empty-room calibration (dashboard device settings): the quiet memory starts from the measured
+        level, so this receiver needs no warm-up and its baseline comes from an empty room."""
+        q = self._quiet.setdefault(rx, deque(maxlen=self._memory))
+        q.clear()
+        q.extend([level] * self.WARMUP_CALLS)
 
     def check(self, frames: dict[int, tuple[np.ndarray, np.ndarray]], now: float) -> tuple[float, float, float] | None:
         """frames: rx -> (host times, complex CSI). Returns (start, end, fall probability) when a fall is
@@ -192,6 +200,7 @@ class LiveFallEvents:
                 q.append(float(np.nanmedian(recent)))
             base[rx] = float(np.percentile(q, 10)) if q else baseline(m)
         if min(len(q) for q in self._quiet.values()) < self.WARMUP_CALLS:
+            self.waiting += 1
             return None
         found = None
         for a, b in find_events(grid, series, base):
@@ -199,6 +208,7 @@ class LiveFallEvents:
             if b <= self.done_until + MERGE_S or b + DECIDE_AFTER_S > now:
                 continue
             self.done_until = b
+            self.judged += 1
             p = float(self.model.proba(event_features(grid, series, base, a, b))[0])
             if p >= self.model.threshold:
                 found = (a, b, p)

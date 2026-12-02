@@ -68,6 +68,8 @@ class DashboardState:
         # every fall alert and what the guardian did with it (confirmed / false_alarm): kept as feedback
         self.records_path = records_path
         self._records: deque[dict] = deque(maxlen=50)
+        self.devices = None  # pi.dashboard.devices.Devices: registration, calibration, presence
+        self.fall_events = None  # LiveFallEvents, for its counters on the device screen
 
     # --- inputs (detector thread) ---
     def attach(self, core) -> None:
@@ -78,6 +80,8 @@ class DashboardState:
             self._event("rx", f"수신기 {rx_id} {'연결' if connected else '끊김'}", rx_id=rx_id, ok=connected)
 
     def on_decision(self, d: Decision) -> None:
+        if self.devices:  # outside the lock: it reports calibration results through add_event
+            self.devices.tick(self.core, d.t, fall=d.state == "fall")
         with self._lock:
             self._last = d
             self._history.append({"t": self._rel(d.t), "state": d.state, "raw": d.raw})
@@ -115,10 +119,23 @@ class DashboardState:
 
     # --- output (HTTP thread) ---
     def snapshot(self) -> dict:
+        now = self.clock()
+        extra = {}
+        if self.devices:
+            dev = self.devices.snapshot(self.core, now, self._last.state if self._last else None)
+            fe = self.fall_events
+            extra = {"devices": dev["devices"], "presence": dev["presence"], "engine": {
+                "presence": {"ticks": dev["ticks"], "skips": dev["skips"], "timeout_s": dev["presence_timeout_s"]},
+                "fall": {"loaded": fe is not None, "judged": fe.judged if fe else 0, "waiting": fe.waiting if fe else 0,
+                         "threshold": fe.model.threshold if fe else None}}}
+        if self.core is not None:
+            rs = list(self.core.receivers.values())
+            extra["ingest"] = {"frames": sum(r.csi_count for r in rs), "decode_errors": self.core.decode_errors,
+                               "dropped": sum(r.invalid_count for r in rs), "lost": sum(r.lost_count for r in rs),
+                               "connected": sum(r.connected for r in rs), "receivers": len(rs)}
         with self._lock:
-            now = self.clock()
             d = self._last
-            return {
+            return extra | {
                 "now": round(self._rel(now), 1),
                 "state": d.state if d else None,
                 "since": round(now - self._state_since, 1) if d and d.state and self._state_since else None,

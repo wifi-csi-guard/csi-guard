@@ -8,7 +8,7 @@
   :root {
     --bg: #f4f5f7; --card: #ffffff; --text: #1d2026; --muted: #6b7280; --line: #e3e6ea;
     --empty: #9aa1ab; --moving: #2f7de1; --still: #2e9e6a; --fall: #d93a3a; --daily: #2f7de1; --unknown: #c3c8cf;
-    --ok: #2e9e6a; --down: #d93a3a; --accent: #2f7de1;
+    --ok: #2e9e6a; --down: #d93a3a; --accent: #2f7de1; --warn: #e08a1e;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #14161a; --card: #1e2127; --text: #e8eaed; --muted: #9aa1ab; --line: #2c3038; --unknown: #4a4f58; }
@@ -20,7 +20,22 @@
   /* left: one item per screen, each with a live one-line status */
   aside { background: var(--card); border-right: 1px solid var(--line); padding: 18px 12px;
           position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 6px; }
-  aside h1 { font-size: 19px; margin: 0 10px 14px; }
+  .brand { display: flex; align-items: center; gap: 10px; margin: 0 10px 14px; }
+  .brand i, .tchip::before { width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--unknown)); flex-shrink: 0; }
+  aside h1 { font-size: 19px; margin: 0; }
+  .navgroup { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--muted); margin: 12px 12px 2px; }
+  .fallbox { margin: auto 0 0; padding: 12px; border-top: 1px solid var(--line); display: grid;
+             grid-template-columns: auto 1fr; gap: 6px 10px; font-size: 13px; }
+  .fallbox dt { color: var(--muted); }
+  .fallbox dd { margin: 0; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .topbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .topbar h2 { margin-right: 6px; }
+  .tchip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; padding: 4px 10px;
+           border-radius: 3px; border: 1px solid var(--line); background: var(--card); }
+  .tchip::before { content: ""; }
+  .clock { margin-left: auto; text-align: right; line-height: 1.2; }
+  .clock small { display: block; font-size: 11px; color: var(--muted); }
+  .clock b { font-variant-numeric: tabular-nums; font-size: 14px; }
   nav { display: flex; flex-direction: column; gap: 4px; }
   nav a { display: grid; grid-template-columns: 12px 1fr; column-gap: 10px; align-items: center;
           padding: 11px 12px; border-radius: 3px; text-decoration: none; color: var(--text); border-left: 4px solid transparent; }
@@ -30,21 +45,20 @@
   nav a b { font-size: 15px; }
   nav a small { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   nav a small.hot { color: var(--fall); font-weight: 700; }
-  #conn { margin: auto 10px 0; font-size: 13px; color: var(--muted); }
+  #conn { display: block; font-size: 12px; color: var(--muted); }
   #conn.bad { color: var(--down); font-weight: 600; }
   main { padding: 20px 24px 28px; max-width: 1200px; width: 100%; }
-  #pageTitle { font-size: 22px; margin: 0 0 14px; }
+  #pageTitle { font-size: 22px; margin: 0; }
   @media (max-width: 760px) {  /* phone: the sidebar becomes a scrollable top bar */
     body { display: block; }
     aside { height: auto; flex-direction: row; align-items: center; border-right: 0; border-bottom: 1px solid var(--line);
             padding: 6px 8px; overflow-x: auto; z-index: 1; scrollbar-width: none; }
-    aside h1, #pageTitle { display: none; }
+    .brand, .navgroup, .fallbox, #pageTitle, .clock small { display: none; }
     nav { flex-direction: row; }
     nav a { padding: 8px 10px; border-left: 0; border-bottom: 3px solid transparent; white-space: nowrap; }
     nav a small { display: none; }  /* the dot carries the status on a phone */
     nav a i { grid-row: auto; }
     nav a.on { border-bottom-color: var(--accent); }
-    #conn { margin: 0 0 0 auto; white-space: nowrap; }
     main { padding: 12px 16px 24px; }
   }
   .tab { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
@@ -100,10 +114,44 @@
   .bar .track { height: 10px; background: var(--line); border-radius: 3px; overflow: hidden; }
   .bar .fill { height: 100%; border-radius: 3px; transition: width .4s; }
   .bar .pct { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
-  #events { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow-y: auto; font-size: 14px; }
+  #events { list-style: none; margin: 0; padding: 0; max-height: 70vh; overflow-y: auto; font-size: 14px; }
   #events li { padding: 6px 0; border-bottom: 1px solid var(--line); display: flex; gap: 10px; }
   #events time { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 56px; }
   #events li.alert { color: var(--fall); font-weight: 700; }
+
+  /* device settings */
+  .kvgrid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-bottom: 10px; }
+  .kv { margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 3px; display: grid;
+        grid-template-columns: 1fr auto; gap: 5px 10px; font-size: 13px; }
+  .kv dt.head { grid-column: 1 / -1; font-weight: 700; color: var(--muted); font-size: 12px; margin-bottom: 2px; }
+  .kv dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .on-dot::before { content: "● "; color: var(--ok); }
+  .off-dot::before { content: "● "; color: var(--muted); }
+  .devgrid { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 1000px) { .devgrid { grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr); } }
+  .cardhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .cardhead h2 { margin: 0; }
+  .cardhead .btn.small { margin: 0; }
+  .tbl.dev tr[data-rx] { cursor: pointer; }
+  .tbl.dev tr.sel { background: var(--bg); }
+  .st { font-size: 12px; font-weight: 700; color: var(--c); white-space: nowrap; }
+  .st::before { content: "● "; }
+  .addform { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .addform h3, #devDetail h3 { margin: 0 0 10px; font-size: 16px; }
+  .addform .btn { margin-top: 10px; }
+  .devsub { font-size: 12px; color: var(--muted); margin: -6px 0 12px; word-break: break-all; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tile { border: 1px solid var(--line); border-radius: 3px; padding: 8px 10px; }
+  .tile small { display: block; font-size: 11px; color: var(--muted); }
+  .tile b { font-size: 16px; font-variant-numeric: tabular-nums; }
+  .tile b.bad { color: var(--fall); }
+  .calbox { margin-top: 12px; border: 2px solid var(--warn); border-radius: 3px; padding: 12px; text-align: center; }
+  .calbox small { display: block; font-size: 12px; color: var(--muted); }
+  .calbox b { display: block; font-size: 30px; color: var(--warn); font-variant-numeric: tabular-nums; margin: 4px 0; }
+  .calbox .progress div { height: 100%; background: var(--warn); transition: width .3s; }
+  .calbox.done { border-color: var(--line); text-align: left; font-size: 13px; }
+  .devbtns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .btn.danger { background: transparent; color: var(--fall); border: 1px solid var(--fall); }
 
   /* collect tab */
   .check { list-style: none; padding: 0; margin: 0; font-size: 14px; }
@@ -202,17 +250,28 @@
 </head>
 <body>
 <aside>
-  <h1>WiFi Care <small style="display:block;font-size:12px;font-weight:400;color:var(--muted)">Wi-Fi 낙상 감지</small></h1>
+  <div class="brand"><i id="sysDot"></i><div><h1>WiFi Care</h1><small id="conn">연결 중…</small></div></div>
+  <div class="navgroup">모니터링</div>
   <nav>
-    <a href="#status" data-tab="status"><i id="nStatusDot"></i><b>상태</b><small id="nStatus">신호 없음</small></a>
-    <a href="#alerts" data-tab="alerts"><i id="nAlertsDot"></i><b>낙상 기록 · 알림</b><small id="nAlerts">기록 없음</small></a>
-    <a href="#signal" data-tab="signal"><i id="nSignalDot"></i><b>신호</b><small id="nSignal">수신기 0/3</small></a>
+    <a href="#status" data-tab="status"><i id="nStatusDot"></i><b>실시간 관제</b><small id="nStatus">신호 없음</small></a>
+    <a href="#alerts" data-tab="alerts"><i id="nAlertsDot"></i><b>낙상 이력</b><small id="nAlerts">기록 없음</small></a>
+    <a href="#events" data-tab="events"><i id="nEventsDot"></i><b>이벤트 로그</b><small id="nEvents">기록 없음</small></a>
+  </nav>
+  <div class="navgroup">관리</div>
+  <nav>
+    <a href="#devices" data-tab="devices"><i id="nDevicesDot"></i><b>장치 설정</b><small id="nDevices">장치 없음</small></a>
+    <a href="#notify" data-tab="notify"><i id="nNotifyDot"></i><b>알림 설정</b><small id="nNotify">확인 중</small></a>
+    <a href="#signal" data-tab="signal"><i id="nSignalDot"></i><b>신호 점검</b><small id="nSignal">수신기 0/3</small></a>
     <a href="#collect" data-tab="collect"><i id="nCollectDot"></i><b>데이터 수집</b><small id="nCollect">대기</small></a>
   </nav>
-  <span id="conn"></span>
+  <dl class="fallbox"><dt>낙상 상태</dt><dd id="fbState">대기</dd><dt>마지막 낙상</dt><dd id="fbLast">-</dd></dl>
 </aside>
 <main>
-  <h2 id="pageTitle"></h2>
+  <div class="topbar">
+    <h2 id="pageTitle"></h2>
+    <span class="tchip" id="chipFall">대기</span><span class="tchip" id="chipPresence">대기</span><span class="tchip" id="chipOnline">오프라인</span>
+    <div class="clock"><small>시스템 시각</small><b id="sysTime"></b></div>
+  </div>
   <div id="alert" role="alert">
     <div><strong>낙상 감지</strong><div id="alertMeta"></div></div>
     <div class="alertbtns"><button id="ackOk">응급 확인</button><button id="ackFalse" class="ghost">오탐지</button></div>
@@ -251,28 +310,68 @@
         <div id="bars"><p class="empty-note">판정 전</p></div>
         <div id="infer" class="axis"></div>
       </div>
-      <div class="card wide">
-        <h2>기록</h2>
-        <ul id="events"><li class="empty-note">기록 없음</li></ul>
-      </div>
     </div>
   </section>
 
-  <!-- ② 낙상 기록 · 보호자 알림 -->
-  <section class="tab two" id="tab-alerts" hidden>
-      <div class="card">
-        <h2>낙상 감지 기록</h2>
-        <table class="tbl"><thead><tr><th>번호</th><th>시각</th><th>신뢰도</th><th>보호자 조치</th></tr></thead>
-          <tbody id="detections"></tbody></table>
+  <!-- 낙상 이력 -->
+  <section class="tab" id="tab-alerts" hidden>
+    <div class="card">
+      <h2>낙상 감지 기록 · 보호자 조치</h2>
+      <table class="tbl"><thead><tr><th>번호</th><th>시각</th><th>신뢰도</th><th>보호자 조치</th></tr></thead>
+        <tbody id="detections"></tbody></table>
+      <p class="empty-note">조치를 바꾸면 data/processed/detections.jsonl에 남아 재학습 피드백으로 씁니다</p>
+    </div>
+  </section>
+
+  <!-- 이벤트 로그 -->
+  <section class="tab" id="tab-events" hidden>
+    <div class="card">
+      <h2>이벤트 로그 (최근이 위)</h2>
+      <ul id="events"><li class="empty-note">기록 없음</li></ul>
+    </div>
+  </section>
+
+  <!-- 알림 설정 -->
+  <section class="tab" id="tab-notify" hidden>
+    <div class="card">
+      <h2>보호자 알림 (휴대폰 · ntfy)</h2>
+      <p class="empty-note">휴대폰에 ntfy 앱을 설치하고 아래 토픽을 구독하면 낙상 때 긴급 알림이 옵니다</p>
+      <div class="row"><input id="ntfyTopic" placeholder="토픽 (예: csi-guard-…)" style="flex:1">
+        <button class="btn small" id="ntfySave">저장</button><button class="btn small" id="ntfyNew">새로 만들기</button>
+        <button class="btn small" id="ntfyTest">테스트 알림</button></div>
+      <div id="ntfyInfo" class="empty-note"></div>
+    </div>
+  </section>
+
+  <!-- 장치 설정 -->
+  <section class="tab" id="tab-devices" hidden>
+    <div class="card">
+      <div class="kvgrid">
+        <dl class="kv" id="kvIngest"></dl>
+        <dl class="kv" id="kvPresence"></dl>
+        <dl class="kv" id="kvFall"></dl>
       </div>
+      <div class="empty-note" id="ntfyLine"></div>
+    </div>
+    <div class="devgrid">
       <div class="card">
-        <h2>보호자 알림 (휴대폰)</h2>
-        <p class="empty-note">휴대폰에 ntfy 앱을 설치하고 아래 토픽을 구독하면 낙상 때 긴급 알림이 옵니다</p>
-        <div class="row"><input id="ntfyTopic" placeholder="토픽 (예: csi-guard-…)" style="flex:1">
-          <button class="btn small" id="ntfySave">저장</button><button class="btn small" id="ntfyNew">새로 만들기</button>
-          <button class="btn small" id="ntfyTest">테스트 알림</button></div>
-        <div id="ntfyInfo" class="empty-note"></div>
+        <div class="cardhead"><h2>가정 내 장치</h2><button class="btn small" id="calAll">전체 캘리브레이션</button></div>
+        <div class="scroll"><table class="tbl dev"><thead><tr><th>이름</th><th>공간</th><th>연결</th><th>채널</th><th>RSSI</th><th>잡음</th><th>상태</th></tr></thead>
+          <tbody id="devBody"><tr><td colspan="7" class="empty-note">수신기를 켜면 여기에 나타납니다</td></tr></tbody></table></div>
+        <div class="addform">
+          <h3>장치 추가</h3>
+          <div class="form2">
+            <label>수신기<select id="addRx"></select><small>Wi-Fi로 연결된 미등록 수신기</small></label>
+            <label>이름<input id="addName" maxlength="20" placeholder="예: 수신기 A"></label>
+            <label>공간<input id="addRoom" maxlength="20" placeholder="예: 거실"></label>
+          </div>
+          <button class="btn" id="addBtn">추가 후 캘리브레이션 시작</button>
+          <p class="empty-note">추가하면 바로 60초 동안 빈 방 기준값을 잽니다. 모두 방 밖으로 나가 주세요.</p>
+          <div class="warn" id="devError"></div>
+        </div>
       </div>
+      <div class="card" id="devDetail"><p class="empty-note">장치를 고르세요</p></div>
+    </div>
   </section>
 
   <!-- ③ 수집 -->
@@ -381,7 +480,8 @@ const $ = id => document.getElementById(id);
 let last = null;  // latest /api/state
 
 // ---------- tabs ----------
-const TABS = { status: "현재 상태", alerts: "낙상 기록 · 보호자 알림", signal: "신호 점검", collect: "데이터 수집" };
+const TABS = { status: "실시간 관제", alerts: "낙상 이력", events: "이벤트 로그", devices: "장치 설정 · 가정 내 장치",
+               notify: "알림 설정", signal: "신호 점검", collect: "데이터 수집" };
 let tab = "status";
 function applyTab() {
   tab = location.hash.slice(1) in TABS ? location.hash.slice(1) : "status";
@@ -436,11 +536,12 @@ $("detections").addEventListener("change", e => {  // correct an earlier decisio
   const sel = e.target.closest("select[data-id]");
   if (sel) ack(sel.value || null, +sel.dataset.id);
 });
+let ntfyTopic;  // undefined until the first /api/notify answer
 async function notifyCall(path, body) {
   const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));
-  if (d.topic !== undefined) $("ntfyTopic").value = d.topic || "";
+  if (d.topic !== undefined) { $("ntfyTopic").value = d.topic || ""; ntfyTopic = d.topic || null; }
   $("ntfyInfo").textContent = d.sent === true ? "테스트 알림을 보냈습니다. 휴대폰을 확인하세요"
     : d.sent === false ? `전송 실패: ${d.last_error || "인터넷 연결을 확인하세요"}`
     : d.topic ? `구독 주소: ${d.subscribe_url}` : "토픽이 없습니다. '새로 만들기'를 누르세요";
@@ -455,7 +556,9 @@ function renderStatus(d) {
   const el = $("stateName");
   el.textContent = d.state ? name(d.state) : "신호 없음";
   el.style.color = d.state ? color(d.state) : "var(--muted)";
-  $("stateMeta").textContent = d.state ? `${fmtDur(d.since || 0)}째` : "";
+  const pr = d.presence;
+  $("stateMeta").textContent = (d.state ? `${fmtDur(d.since || 0)}째` : "") + (pr && pr.state !== "waiting"
+    ? ` · ${PRES[pr.state][0]}` + (pr.since_motion_s != null ? ` (마지막 움직임 ${fmtDur(pr.since_motion_s)} 전)` : "") : "");
   $("rxDots").innerHTML = d.receivers.length ? d.receivers.map(r =>
     `<span style="--c:${r.connected ? "var(--ok)" : "var(--down)"}">rx${r.rx_id}${r.connected ? "" : " 끊김"}</span>`).join("")
     : "";
@@ -506,6 +609,98 @@ function renderAlert(d) {
     `</select></td></tr>`).join("") : '<tr><td colspan="4" class="empty-note">아직 없음</td></tr>';
 }
 
+// ---------- device settings ----------
+const DEV_ST = { new: ["미등록", "var(--muted)"], calibrating: ["캘리브레이션 중", "var(--warn)"],
+                 online: ["온라인", "var(--ok)"], offline: ["끊김", "var(--down)"] };
+let devSel = null, addKey = null, calibrating = false;
+const fmt = (v, unit = "", k = 0) => v == null ? "-" : `${(+v).toFixed(k)}${unit}`;
+async function devPost(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const res = await r.json().catch(() => ({}));
+  $("devError").textContent = r.ok ? "" : res.error || `오류 ${r.status}`;
+  if (r.ok) poll();
+  return r.ok;
+}
+$("addBtn").onclick = async () => {
+  const rx = +$("addRx").value;
+  if (!rx) { $("devError").textContent = "추가할 수신기가 없습니다"; return; }
+  if (await devPost("/api/devices/add", { rx_id: rx, name: $("addName").value, room: $("addRoom").value })) {
+    devSel = rx; $("addName").value = ""; $("addRoom").value = ""; addKey = null;
+  }
+};
+$("calAll").onclick = () => devPost("/api/devices/calibrate", { rx_id: null });
+$("devBody").onclick = e => { const tr = e.target.closest("tr[data-rx]"); if (tr) { devSel = +tr.dataset.rx; last && renderDevices(last); } };
+$("devDetail").onclick = e => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  if (b.dataset.act === "cal") devPost("/api/devices/calibrate", { rx_id: devSel });
+  if (b.dataset.act === "remove" && confirm(`rx${devSel} 장치를 삭제할까요? 이름과 캘리브레이션 값이 지워집니다`))
+    devPost("/api/devices/remove", { rx_id: devSel });
+  if (b.dataset.act === "pick") { $("addRx").value = devSel; $("addName").focus(); }
+};
+
+function renderDevices(d) {
+  const devs = d.devices || [], ing = d.ingest || {}, eng = d.engine || {}, pr = eng.presence || {}, fa = eng.fall || {};
+  const kv = rows => rows.map(([k, v, cls]) => k === null ? `<dt class="head">${v}</dt>`
+    : `<dt>${k}</dt><dd${cls ? ` class="${cls}"` : ""}>${v}</dd>`).join("");
+  $("kvIngest").innerHTML = kv([[null, "수신 (Wi-Fi UDP)"], ["파싱 성공 프레임", ing.frames ?? 0], ["디코드 오류", ing.decode_errors ?? 0],
+    ["제외 (무효 · 빔포밍)", ing.dropped ?? 0], ["패킷 손실 (seq)", ing.lost ?? 0], ["연결 수신기", `${ing.connected ?? 0}/${ing.receivers ?? 0}`]]);
+  const pres = d.presence?.state || "waiting";
+  $("kvPresence").innerHTML = kv([[null, "재실 판정 (움직임 · 낙상 모델과 별개)"],
+    ["상태", pres === "waiting" ? "캘리브레이션 필요" : "동작 중", pres === "waiting" ? "off-dot" : "on-dot"],
+    ["현재", PRES[pres][0]], ["판정 횟수", pr.ticks ?? 0], ["skip 횟수", pr.skips ?? 0],
+    ["퇴실 기준", `${pr.timeout_s ?? 60}초 무움직임`]]);
+  $("kvFall").innerHTML = kv([[null, "낙상 모델 (사건 단위)"], ["상태", fa.loaded ? "가동 중" : "없음", fa.loaded ? "on-dot" : "off-dot"],
+    ["판정한 사건", fa.judged ?? 0], ["보정 대기 횟수", fa.waiting ?? 0],
+    ["알림 임계값", fa.threshold != null ? Math.round(fa.threshold * 100) + "%" : "-"]]);
+  $("ntfyLine").textContent = ntfyTopic ? `알림(ntfy): 활성 · 토픽 ${ntfyTopic}` : "알림(ntfy): 비활성 · 알림 설정에서 토픽을 만드세요";
+
+  if (devSel == null || !devs.some(x => x.rx_id === devSel)) devSel = devs[0]?.rx_id ?? null;
+  $("devBody").innerHTML = devs.length ? devs.map(x => {
+    const st = DEV_ST[x.status], c = x.calibration;
+    const rssi = c ? `${fmt(c.base_rssi)}→${fmt(x.rssi)}` : fmt(x.rssi);
+    return `<tr data-rx="${x.rx_id}" class="${x.rx_id === devSel ? "sel" : ""}"><td>${esc(x.name || `rx${x.rx_id}`)}</td>` +
+      `<td>${esc(x.room || "-")}</td><td>Wi-Fi</td><td>${x.channel ?? "-"}</td><td class="num">${rssi}</td>` +
+      `<td class="num">${fmt(x.noise, "dBm")}</td><td><span class="st" style="--c:${st[1]}">${st[0]}` +
+      `${x.status === "calibrating" ? ` ${Math.ceil(x.cal_left_s)}초` : ""}</span></td></tr>`;
+  }).join("") : '<tr><td colspan="7" class="empty-note">수신기를 켜면 여기에 나타납니다</td></tr>';
+
+  const unreg = devs.filter(x => !x.registered).map(x => x.rx_id), key = unreg.join(",");
+  if (key !== addKey) {  // rebuild only when it changes: an open dropdown would close every poll
+    addKey = key;
+    $("addRx").innerHTML = unreg.length ? unreg.map(r => `<option value="${r}">rx${r}</option>`).join("")
+      : '<option value="">새 수신기 없음</option>';
+  }
+  $("addBtn").disabled = !unreg.length;
+
+  const x = devs.find(v => v.rx_id === devSel), box = $("devDetail");
+  if (!x) { box.innerHTML = '<h3>장치 상세</h3><p class="empty-note">수신기를 켜면 Wi-Fi로 자동으로 나타납니다</p>'; return; }
+  const rate = d.receivers.find(r => r.rx_id === x.rx_id)?.rate, c = x.calibration, st = DEV_ST[x.status];
+  const head = `<h3>${esc(x.name || `rx${x.rx_id} (미등록)`)}</h3><div class="devsub">rx${x.rx_id} · ${esc(x.room || "공간 없음")} · ` +
+    `${esc(x.addr || "주소 모름")} · 가동 ${x.uptime_s != null ? fmtDur(x.uptime_s) : "-"} · <span class="st" style="--c:${st[1]}">${st[0]}</span></div>`;
+  const drift = c && x.rssi != null && Math.abs(x.rssi - c.base_rssi) > 5;  // the receiver or the router moved?
+  const ratio = c && x.level != null ? ` (×${(x.level / c.motion_base).toFixed(1)})` : "";
+  const tile = (k, v, bad) => `<div class="tile"><small>${k}</small><b${bad ? ' class="bad"' : ""}>${v}</b></div>`;
+  const tiles = `<div class="tiles">` +
+    tile("기준 RSSI", fmt(c?.base_rssi, " dBm")) + tile("현재 RSSI", fmt(x.rssi, " dBm"), drift) +
+    tile("잡음 바닥", fmt(x.noise, " dBm")) + tile("채널 · 대역폭", x.channel != null ? `${x.channel} · ${x.bandwidth}MHz` : "-") +
+    tile("서브캐리어", x.n_sub ?? "-") + tile("수신 속도", fmt(rate, "/s")) +
+    tile("움직임 임계값", fmt(c?.threshold, "", 3)) + tile("빈 방 기준값", fmt(c?.motion_base, "", 3)) +
+    tile("현재 움직임", fmt(x.level, "", 3) + ratio, c && x.level > c.threshold) +
+    tile("측정 시각", c ? c.at.slice(5, 16) : "-") + `</div>`;
+  let cal;
+  if (!x.registered) cal = `<div class="calbox done">아직 등록되지 않은 수신기입니다. 이름과 공간을 붙여 추가하면 바로 캘리브레이션을 합니다.
+    <div class="devbtns"><button class="btn small" data-act="pick">이 장치 추가</button></div></div>`;
+  else if (x.status === "calibrating") cal = `<div class="calbox"><small>빈 방 기준값 측정 중 · 방을 비워 주세요</small>` +
+    `<b>${Math.ceil(x.cal_left_s)}s</b><div class="progress"><div style="width:${(1 - x.cal_left_s / x.cal_total_s) * 100}%"></div></div></div>`;
+  else cal = `<div class="calbox done">${c ? `마지막 캘리브레이션 ${esc(c.at)} (${c.seconds}초)` +
+    (c.moved ? '<br><span class="warn">측정 중 움직임이 있었습니다. 방을 비우고 다시 측정하세요</span>' : "") +
+    (drift ? '<br><span class="warn">RSSI가 기준과 5dB 넘게 다릅니다. 장치가 움직였다면 다시 측정하세요</span>' : "")
+    : '<span class="warn">캘리브레이션 전입니다. 방을 비우고 측정하세요</span>'}
+    <div class="devbtns"><button class="btn small" data-act="cal">${c ? "다시 측정" : "캘리브레이션 시작"}</button>
+    <button class="btn small danger" data-act="remove">장치 삭제</button></div></div>`;
+  box.innerHTML = head + tiles + cal;
+}
+
 // ---------- signal tab ----------
 function renderSignalStats(d) {
   $("rxBody").innerHTML = d.receivers.length ? d.receivers.map(r => {
@@ -522,8 +717,11 @@ function renderSignalStats(d) {
     return `<div class="bar"><span>${esc(name(k))}</span><div class="track"><div class="fill" style="width:${p}%;background:${color(k)}"></div></div><span class="pct">${p}%</span></div>`;
   }).join("") : '<p class="empty-note">판정 전</p>';
   $("infer").textContent = d.infer_ms != null ? `판정 ${d.infer_ms}ms` : "";
+}
+const eventText = e => e.kind === "state" ? "상태: " + name(e.state) : e.text;
+function renderEvents(d) {
   $("events").innerHTML = d.events.length ? d.events.map(e =>
-    `<li class="${e.kind}"><time>${fmtT(e.t)}</time><span>${esc(e.kind === "state" ? "상태: " + name(e.state) : e.text)}</span></li>`
+    `<li class="${e.kind}"><time>${fmtT(e.t)}</time><span>${esc(eventText(e))}</span></li>`
   ).join("") : '<li class="empty-note">기록 없음</li>';
 }
 
@@ -883,18 +1081,39 @@ function nav(id, text, c, hot = false) {
   $("n" + id).textContent = text; $("n" + id).classList.toggle("hot", hot);
   $("n" + id + "Dot").style.setProperty("--c", c);
 }
+const PRES = { waiting: ["재실 판정 전", "var(--unknown)"], present: ["재실", "var(--ok)"], absent: ["퇴실", "var(--accent)"] };
 function renderNav(d) {
   nav("Status", d.state ? `${name(d.state)} · ${fmtDur(d.since || 0)}째` : "신호 없음",
       d.state ? color(d.state) : "var(--unknown)", d.state === "fall");
   const recs = d.detections || [], open = recs.filter(r => !r.action).length;
   nav("Alerts", d.alert ? "낙상 감지! 확인 필요" : open ? `미처리 ${open}건` : recs.length ? `기록 ${recs.length}건 · 모두 처리` : "기록 없음",
       d.alert || open ? "var(--fall)" : "var(--ok)", !!(d.alert || open));
+  nav("Events", d.events.length ? eventText(d.events[0]) : "기록 없음", d.events.length ? "var(--accent)" : "var(--unknown)");
+  const devs = (d.devices || []).filter(x => x.registered), cal = devs.filter(x => x.status === "calibrating");
+  const newRx = (d.devices || []).filter(x => !x.registered).length;
+  nav("Devices", cal.length ? `캘리브레이션 중 ${Math.ceil(Math.max(...cal.map(x => x.cal_left_s)))}초`
+      : devs.length ? `${devs.filter(x => x.status === "online").length}/${devs.length}대 온라인` + (newRx ? ` · 새 장치 ${newRx}` : "")
+      : newRx ? `새 장치 ${newRx}대 · 추가하세요` : "장치 없음",
+      cal.length ? "var(--warn)" : devs.length && devs.every(x => x.status === "online") ? "var(--ok)" : "var(--down)",
+      !cal.length && !devs.length && newRx > 0);
+  nav("Notify", ntfyTopic === undefined ? "확인 중" : ntfyTopic ? "휴대폰 알림 켜짐" : "토픽 없음",
+      ntfyTopic ? "var(--ok)" : "var(--unknown)");
   const on = d.receivers.filter(r => r.connected).length;
   nav("Signal", `수신기 ${on}/3` + (on ? ` · ${Math.round(Math.min(...d.receivers.filter(r => r.connected).map(r => r.rate)))}/s` : ""),
       on >= 3 ? "var(--ok)" : "var(--down)", on < 3);
   const c = d.collect;
   nav("Collect", !c ? "사용 안 함" : c.recording ? `기록 중 · ${c.session} · ${fmtT(c.elapsed_s)}` : "대기",
       c?.recording ? "var(--fall)" : "var(--unknown)");
+
+  // top bar and the fall box
+  const chip = (id, text, c) => { $(id).textContent = text; $(id).style.setProperty("--c", c); };
+  chip("chipFall", d.state === "fall" ? "낙상" : d.state ? "일상" : "신호 없음", d.state ? color(d.state) : "var(--unknown)");
+  const p = PRES[d.presence?.state || "waiting"];
+  chip("chipPresence", p[0], p[1]);
+  chip("chipOnline", on ? "온라인" : "오프라인", on ? "var(--ok)" : "var(--down)");
+  $("fbState").textContent = d.state === "fall" ? "낙상" : d.state ? "일상" : "대기";
+  $("fbState").style.color = d.state === "fall" ? "var(--fall)" : "";
+  $("fbLast").textContent = recs.length ? (recs[0].wall || "").slice(5, 16) : "-";
 }
 
 function render(d) {
@@ -902,6 +1121,9 @@ function render(d) {
   renderAlert(d);
   if (tab === "status") renderStatus(d);
   if (tab === "signal") renderSignalStats(d);
+  if (tab === "events") renderEvents(d);
+  calibrating = (d.devices || []).some(x => x.status === "calibrating");
+  if (tab === "devices") renderDevices(d);
   renderCollect(d);  // also tracks `collecting` for the poll rate and keys
 }
 let busy = false;
@@ -911,13 +1133,14 @@ async function poll() {
   try {
     last = await (await fetch("/api/state", { cache: "no-store" })).json();
     render(last);
-    conn.textContent = ""; conn.className = "";  // only shown when the server is unreachable
+    conn.textContent = "시스템 정상"; conn.className = ""; $("sysDot").style.setProperty("--c", "var(--ok)");
   } catch (e) {
-    conn.textContent = "서버 연결 끊김"; conn.className = "bad";
+    conn.textContent = "서버 연결 끊김"; conn.className = "bad"; $("sysDot").style.setProperty("--c", "var(--down)");
   } finally { busy = false; }
 }
 applyTab();
-(function loop() { poll(); setTimeout(loop, collecting ? 300 : 1000); })();  // faster while recording for the countdown
+(function loop() { poll(); setTimeout(loop, collecting || calibrating ? 300 : 1000); })();
+(function clock() { $("sysTime").textContent = new Date().toLocaleString("sv-SE"); setTimeout(clock, 1000); })();  // faster while recording for the countdown
 window.addEventListener("resize", () => last && render(last));
 </script>
 </body>

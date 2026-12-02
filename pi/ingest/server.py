@@ -37,6 +37,7 @@ class ReceiverStatus:
     invalid_count: int = 0  # packets the ESP marked invalid, and beamformed ones (pi.ingest.esp)
     lost_count: int = 0  # gaps in seq
     last_heartbeat: Heartbeat | None = None
+    addr: str | None = None  # "ip:port" it sends from, when known
     frames: deque = field(default_factory=deque)  # recent CsiFrame, oldest first
     _seq: WrapUnwrapper = field(default_factory=WrapUnwrapper)
     _last_seq: int | None = None
@@ -57,7 +58,7 @@ class IngestCore:
         self.hellos_seen = 0
         self._build = EspFrameBuilder()
 
-    def handle(self, data: bytes, now: float) -> None:
+    def handle(self, data: bytes, now: float, addr: tuple | None = None) -> None:
         try:
             msg = decode(data)
         except DecodeError:
@@ -75,6 +76,8 @@ class IngestCore:
             st.connected = True
             self._emit_status(msg.rx_id, True)
         st.last_seen = now
+        if addr:
+            st.addr = f"{addr[0]}:{addr[1]}"
         self._track_seq(st, msg.seq)
 
         if isinstance(msg, Heartbeat):

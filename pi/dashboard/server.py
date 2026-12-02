@@ -13,6 +13,9 @@ POST /api/notify          {topic} or {new: true} -> set / generate the topic; PO
 POST /api/collect/start   {session, subject, layout, band, condition, note, plan} -> start recording
 POST /api/collect/label   {label: "empty" | "moving" | "still" | "fall" | null}
 POST /api/collect/stop    save the session (same files as `python -m pi.collect.record`)
+POST /api/devices/add       {rx_id, name, room} -> register a receiver and start its empty-room calibration
+POST /api/devices/calibrate {rx_id | null} -> calibrate one receiver, or all registered ones
+POST /api/devices/remove    {rx_id}
 """
 from __future__ import annotations
 
@@ -29,6 +32,7 @@ from urllib.parse import parse_qs, urlsplit
 from pi.config import DEFAULT_DASHBOARD, DEFAULT_DETECTOR, DEFAULT_INGEST, DashboardConfig, IngestConfig
 from pi.dashboard import csi_preview
 from pi.dashboard.collect import CollectController, CollectError
+from pi.dashboard.devices import DeviceError, Devices
 from pi.dashboard.state import DashboardState
 from pi.detector import live
 
@@ -112,9 +116,21 @@ def make_handler(state: DashboardState, collect: CollectController | None = None
                     state.add_event(f"보호자 알림 토픽 설정: {notifier.topic or '없음'}", kind="notify")
                     self._json(200, notifier.info())
                 else:
-                    ok = notifier.send("테스트 알림", "csi-guard 보호자 알림이 연결되었습니다", priority="default", tags="white_check_mark")
+                    ok = notifier.send("테스트 알림", "WiFi Care 보호자 알림이 연결되었습니다", priority="default", tags="white_check_mark")
                     state.add_event("테스트 알림 " + ("전송" if ok else f"실패: {notifier.last_error}"), kind="notify")
                     self._json(200 if ok else 502, dict(notifier.info(), sent=ok))
+            elif state.devices and path in ("/api/devices/add", "/api/devices/calibrate", "/api/devices/remove"):
+                try:
+                    body, dev, now = self._body(), state.devices, state.clock()
+                    if path == "/api/devices/add":
+                        dev.add(body.get("rx_id"), body.get("name"), body.get("room"), now)
+                    elif path == "/api/devices/calibrate":
+                        dev.calibrate(body.get("rx_id"), now)
+                    else:
+                        dev.remove(body.get("rx_id"))
+                    self._json(200, {})
+                except (CollectError, DeviceError) as e:
+                    self._json(getattr(e, "status", 400), {"error": str(e)})
             elif collect and path.startswith("/api/collect/"):
                 try:
                     if path == "/api/collect/start":
@@ -197,6 +213,10 @@ def main() -> None:
         from pi.models.feature.fall_event import LiveFallEvents
         with open(args.fall_model, "rb") as f:
             fall_events = LiveFallEvents(pickle.load(f))  # ponytail: pickle runs code; only our own models
+    state.fall_events = fall_events
+    # device settings: names, empty-room calibration (seeds the fall detector's baseline), presence
+    state.devices = Devices(on_event=lambda text: state.add_event(text, kind="device"),
+                            on_calibrated=fall_events.set_baseline if fall_events else None)
     if args.model is None and not fall_events:
         args.model = "data/models/cnn_wifall.pt"
     print(f"states: {args.model or 'fall / everyday only'}, falls: {args.fall_model if fall_events else 'window model'}",
