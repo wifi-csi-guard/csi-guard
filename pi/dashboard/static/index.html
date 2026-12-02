@@ -443,7 +443,6 @@
       <h2>낙상 감지 기록 · 보호자 조치</h2>
       <table class="tbl"><thead><tr><th>번호</th><th>시각</th><th>신뢰도</th><th>보호자 조치</th></tr></thead>
         <tbody id="detections"></tbody></table>
-      <p class="empty-note">조치를 바꾸면 data/processed/detections.jsonl에 남아 재학습 피드백으로 씁니다</p>
     </div>
   </section>
 
@@ -463,10 +462,10 @@
       <div class="card">
         <h2>보호자 휴대폰 연결 (ntfy)</h2>
         <ol class="steps">
-          <li><b>앱 설치</b><span>Play 스토어 / App Store에서 "ntfy" 설치 · 회원가입 없음</span></li>
-          <li><b>토픽 만들기</b><span>'새로 만들기'를 누르면 추측할 수 없는 토픽이 생깁니다 (토픽 이름이 곧 비밀번호)</span></li>
-          <li><b>구독</b><span>앱에서 + 를 누르고 아래 토픽 이름을 입력</span></li>
-          <li><b>테스트</b><span>'테스트 알림'을 눌러 휴대폰에 알림이 오는지 확인</span></li>
+          <li><b>앱 설치</b></li>
+          <li><b>토픽 만들기</b></li>
+          <li><b>구독</b></li>
+          <li><b>테스트</b></li>
         </ol>
         <div class="row"><input id="ntfyTopic" placeholder="토픽 (예: csi-guard-…)" style="flex:1">
           <button class="btn small" id="ntfySave">저장</button><button class="btn small" id="ntfyNew">새로 만들기</button>
@@ -478,7 +477,6 @@
         <div class="phone"><div class="notch"></div>
           <div class="notif"><div class="nhead"><span class="napp">ntfy</span><span>지금</span></div>
             <b>🚨 낙상 감지</b><p id="notifPreview"></p></div></div>
-        <p class="empty-note">긴급 우선순위라 무음 모드에서도 울립니다. 영상과 신호는 보내지 않고 시각과 신뢰도만 보냅니다.</p>
       </div>
     </div>
     <div class="card">
@@ -506,12 +504,11 @@
         <div class="addform">
           <h3>장치 추가</h3>
           <div class="form2">
-            <label>수신기<select id="addRx"></select><small>Wi-Fi로 연결된 미등록 수신기</small></label>
+            <label>수신기<select id="addRx"></select></label>
             <label>이름<input id="addName" maxlength="20" placeholder="예: 수신기 A"></label>
             <label>공간<input id="addRoom" maxlength="20" placeholder="예: 거실"></label>
           </div>
           <button class="btn" id="addBtn">추가 후 캘리브레이션 시작</button>
-          <p class="empty-note">추가하면 바로 60초 동안 빈 방 기준값을 잽니다. 모두 방 밖으로 나가 주세요.</p>
           <div class="warn" id="devError"></div>
         </div>
       </div>
@@ -528,15 +525,14 @@
           <div class="legend" style="margin:0"><span><span class="dot" style="background:var(--accent)"></span>낙상 탐지율</span>
           <span><span class="dot" style="background:var(--fall)"></span>오탐률</span></div></div>
         <svg id="mCurve" viewBox="0 0 640 260" role="img" aria-label="학습 곡선"></svg>
-        <p class="empty-note" id="mCurveNote"></p>
       </div>
       <div class="card">
         <h2>학습 방식</h2>
         <ol class="steps">
-          <li><b>데이터가 들어오면</b><span>새 수집 세션 저장 · 보호자의 응급 확인 / 오탐지 답변</span></li>
-          <li><b>다시 학습</b><span>모든 세션 + 보호자 피드백으로 사건 단위 낙상 모델 학습</span></li>
-          <li><b>검증</b><span>모델이 본 적 없는 세션으로 시험 (세션 단위 교차검증)</span></li>
-          <li><b>교체</b><span>탐지 80% 이상 · 오탐 20% 이하일 때만 실시간 모델 교체, 아니면 기존 유지</span></li>
+          <li><b>데이터가 들어오면</b></li>
+          <li><b>다시 학습</b></li>
+          <li><b>검증</b></li>
+          <li><b>교체</b></li>
         </ol>
         <div class="row"><button class="btn" id="learnNow">지금 학습</button>
           <label class="switch"><input type="checkbox" id="learnAuto"> 데이터가 들어오면 자동 학습</label></div>
@@ -591,10 +587,10 @@
         <div class="sect gated">
           <div class="sect-title">기록 정보</div>
           <div class="form2">
-            <label>수행자<input id="fSubject" placeholder="예: 승제"><small>걷고 넘어지는 사람</small></label>
-            <label>배치<input id="fLayout" value="L1"><small>기기를 옮기면 L2</small></label>
-            <label>세션 ID<input id="fSession" placeholder="S101"><small>자동으로 채워짐</small></label>
-            <label>밴드<select id="fBand"><option value="5g">5GHz</option><option value="2.4g">2.4GHz</option></select><small>공유기 주파수</small></label>
+            <label>수행자<input id="fSubject" placeholder="예: 승제"></label>
+            <label>배치<input id="fLayout" value="L1"></label>
+            <label>세션 ID<input id="fSession" placeholder="S101"></label>
+            <label>밴드<select id="fBand"><option value="5g">5GHz</option><option value="2.4g">2.4GHz</option></select></label>
           </div>
           <div class="field-title">조건</div>
           <div class="seg" id="condSeg">
@@ -728,7 +724,7 @@ $("ntfyNew").onclick = () => notifyCall("/api/notify", { new: true, dashboard_ur
 $("ntfyTest").onclick = () => notifyCall("/api/notify/test", {});
 notifyCall("/api/notify");
 
-const kpi = (label, value, sub, tone) => `<div class="kpi ${tone || ""}"><small>${label}</small><b>${value}</b><span>${sub}</span></div>`;
+const kpi = (label, value, _sub, tone) => `<div class="kpi ${tone || ""}"><small>${label}</small><b>${value}</b></div>`;  // _sub: no captions
 function renderKpis(d) {
   const on = d.receivers.filter(r => r.connected).length, pr = d.presence?.state || "waiting";
   const recs = d.detections || [], today = new Date().toLocaleDateString("sv-SE");
@@ -845,7 +841,7 @@ function renderDevices(d) {
   $("kvIngest").innerHTML = kv([[null, "수신 (Wi-Fi UDP)"], ["파싱 성공 프레임", ing.frames ?? 0], ["디코드 오류", ing.decode_errors ?? 0],
     ["제외 (무효 · 빔포밍)", ing.dropped ?? 0], ["패킷 손실 (seq)", ing.lost ?? 0], ["연결 수신기", `${ing.connected ?? 0}/${ing.receivers ?? 0}`]]);
   const pres = d.presence?.state || "waiting";
-  $("kvPresence").innerHTML = kv([[null, "재실 판정 (움직임 · 낙상 모델과 별개)"],
+  $("kvPresence").innerHTML = kv([[null, "재실 판정"],
     ["상태", pres === "waiting" ? "캘리브레이션 필요" : "동작 중", pres === "waiting" ? "off-dot" : "on-dot"],
     ["현재", PRES[pres][0]], ["판정 횟수", pr.ticks ?? 0], ["skip 횟수", pr.skips ?? 0],
     ["퇴실 기준", `${pr.timeout_s ?? 60}초 무움직임`]]);
@@ -910,7 +906,7 @@ function drawCurve(rec) {
   const svg = $("mCurve"), pts = rec?.curve || [], key = rec ? rec.version : "";
   if (key === curveKey) return;  // redraw only for a new version
   curveKey = key;
-  if (pts.length < 2) { svg.innerHTML = ""; $("mCurveNote").textContent = "곡선을 그리려면 낙상이 있는 세션이 더 필요합니다"; return; }
+  if (pts.length < 2) { svg.innerHTML = ""; return; }
   const W = 640, H = 260, L = 44, R = 16, T = 14, B = 46, n = pts.at(-1).train_units, m = pts[0].train_units;
   const X = k => L + (k - m) / Math.max(n - m, 1) * (W - L - R), Y = v => T + (1 - v) * (H - T - B);
   let g = "";
@@ -927,9 +923,6 @@ function drawCurve(rec) {
   };
   svg.innerHTML = g + line("recall", "var(--accent)") + line("false_alarm", "var(--fall)") +
     `<text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle" font-size="11" fill="var(--muted)">학습에 쓴 ${rec.unit === "session" ? "세션" : "라운드"} 수</text>`;
-  const a = pts[0], b = pts.at(-1);
-  $("mCurveNote").textContent = `${rec.unit === "session" ? "세션" : "라운드"} ${a.train_units}개로 학습하면 탐지 ${pct(a.recall)}, ` +
-    `${b.train_units}개로 학습하면 탐지 ${pct(b.recall)} (오탐 ${pct(a.false_alarm)} → ${pct(b.false_alarm)}) · 점선은 목표`;
 }
 function renderModel(d) {
   const L = d.learn;
