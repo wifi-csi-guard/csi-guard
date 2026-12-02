@@ -1077,8 +1077,7 @@ function renderNotify(d) {
     kpi("보낸 알림", `${ntfyTopic ? sent.length : 0}건`, "이번 실행 중") +
     kpi("전송 실패", `${failed.length}건`, "인터넷 연결 확인", failed.length ? "bad" : "");
   const r = recs[0];
-  $("notifPreview").textContent = `${r?.wall || new Date().toLocaleString("sv-SE")} 낙상이 감지되었습니다 (신뢰도 ` +
-    `${r?.confidence != null ? Math.round(r.confidence * 100) : 92}%)`;
+  $("notifPreview").textContent = `${r?.wall || new Date().toLocaleString("sv-SE")} 낙상이 감지되었습니다`;
   const ACT = { confirmed: "응급 확인", false_alarm: "오탐지" };
   $("sendLog").innerHTML = recs.length ? recs.map(x => `<tr><td>#${x.id}</td><td>${esc(x.wall || "")}</td>` +
     `<td class="num">${x.confidence != null ? Math.round(x.confidence * 100) + "%" : "-"}</td>` +

@@ -42,7 +42,7 @@ def test_fall_alert_reaches_ntfy_and_guardian_answer_is_recorded(tmp_path):
         assert path == f"/{n.topic}" and headers["Priority"] == "urgent"
         title = headers["Title"]  # RFC 2047, so Korean survives latin-1 headers
         assert base64.b64decode(title[len("=?UTF-8?B?"):-2]).decode("utf-8") == "낙상 감지"
-        assert "낙상이 감지되었습니다" in body and "92%" in body
+        assert "낙상이 감지되었습니다" in body and "%" not in body  # time only, no confidence
 
         snap = state.snapshot()
         assert snap["alert"]["confidence"] == 0.92 and snap["alert"]["notified"]

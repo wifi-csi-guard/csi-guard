@@ -67,7 +67,6 @@ class NtfyNotifier:
         """AlertManager notifier: an urgent push for a fall (nothing to do until a topic is set)."""
         if not self.topic:
             return
-        conf = event.get("confidence")
-        msg = f"{event.get('wall', '')} 낙상이 감지되었습니다" + (f" (신뢰도 {conf:.0%})" if conf is not None else "")
+        msg = f"{event.get('wall', '')} 낙상이 감지되었습니다"  # time only: the guardian acts on it, not on a score
         if not self.send("낙상 감지", msg):
             raise RuntimeError(f"ntfy send failed: {self.last_error}")
