@@ -134,7 +134,8 @@ class DashboardState:
             extra = {"devices": dev["devices"], "presence": dev["presence"], "engine": {
                 "presence": {"ticks": dev["ticks"], "skips": dev["skips"], "timeout_s": dev["presence_timeout_s"]},
                 "fall": {"loaded": fe is not None, "judged": fe.judged if fe else 0, "waiting": fe.waiting if fe else 0,
-                         "threshold": fe.model.threshold if fe else None}}}
+                         "threshold": fe.model.threshold if fe else None,
+                         "recent": list(getattr(fe, "recent", ())) if fe else []}}}
         if self.core is not None:
             rs = list(self.core.receivers.values())
             extra["ingest"] = {"frames": sum(r.csi_count for r in rs), "decode_errors": self.core.decode_errors,
