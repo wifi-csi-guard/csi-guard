@@ -163,6 +163,16 @@
   .steps span { color: var(--muted); font-size: 13px; }
   .switch { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
 
+  /* collect setup: compact */
+  .form2.two-col { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .plancards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  @media (max-width: 560px) { .plancards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .plancards button { padding: 12px 14px; }
+  .more { margin-top: 16px; }
+  .more summary { cursor: pointer; font-size: 14px; font-weight: 700; color: var(--muted); }
+  .more .form2 { margin-top: 10px; }
+  .form2 .wide2 { grid-column: span 2; }
+
   /* event timeline */
   .filters { display: flex; gap: 6px; flex-wrap: wrap; }
   .filters button { font: inherit; font-size: 13px; font-weight: 600; border: 1px solid var(--line); background: #fff;
@@ -563,45 +573,10 @@
     <div class="card" id="collectCard">
       <h2>데이터 수집</h2>
       <div id="colSetup">
-        <div class="sect">
-          <div class="sect-title">장비 확인</div>
-          <div class="setup2">
-          <div class="chips" id="colCheck"></div>
-          <figure class="layoutfig">
-            <figcaption>기본 배치도</figcaption>
-            <svg viewBox="0 0 340 250" role="img" aria-label="기본 배치도">
-              <rect x="6" y="6" width="328" height="238" fill="none" stroke="var(--text)" stroke-width="3"/>
-              <rect x="118" y="88" width="112" height="84" fill="color-mix(in srgb, var(--fall) 14%, transparent)" stroke="var(--fall)" stroke-dasharray="5 4"/>
-              <text x="174" y="112" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fall)">매트</text>
-              <g stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="6 5" opacity=".75">
-                <line x1="44" y1="130" x2="290" y2="52"/><line x1="44" y1="130" x2="290" y2="130"/><line x1="44" y1="130" x2="290" y2="208"/>
-              </g>
-              <rect x="18" y="114" width="28" height="32" fill="var(--text)"/>
-              <text x="32" y="168" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">공유기</text>
-              <text x="32" y="183" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text)">0.7~1m</text>
-              <g stroke="var(--muted)" stroke-width="1.2">
-                <line x1="32" y1="226" x2="280" y2="226"/><line x1="32" y1="220" x2="32" y2="232"/><line x1="280" y1="220" x2="280" y2="232"/>
-              </g>
-              <text x="156" y="221" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">2~5m</text>
-              <g font-weight="700" text-anchor="middle">
-                <circle cx="300" cy="52" r="14" fill="var(--accent)"/><text x="300" y="57" fill="#fff" font-size="14">A</text>
-                <text x="300" y="84" font-size="11" fill="var(--text)">1m</text>
-                <circle cx="300" cy="130" r="14" fill="var(--accent)"/><text x="300" y="135" fill="#fff" font-size="14">B</text>
-                <text x="300" y="162" font-size="11" fill="var(--text)">30~50cm</text>
-                <circle cx="300" cy="208" r="14" fill="var(--accent)"/><text x="300" y="213" fill="#fff" font-size="14">C</text>
-                <text x="300" y="238" font-size="11" fill="var(--text)">1m</text>
-              </g>
-            </svg>
-          </figure>
-          </div>
-        </div>
         <div class="sect gated">
-          <div class="sect-title">기록 정보</div>
-          <div class="form2">
+          <div class="form2 two-col">
             <label>수행자<input id="fSubject" placeholder="예: 승제"></label>
-            <label>배치<input id="fLayout" value="L1"></label>
-            <label>세션 ID<input id="fSession" placeholder="S101"></label>
-            <label>밴드<select id="fBand"><option value="5g">5GHz</option><option value="2.4g">2.4GHz</option></select></label>
+            <label>장소<input id="fLayout" value="L1"></label>
           </div>
           <div class="field-title">조건</div>
           <div class="seg" id="condSeg">
@@ -609,9 +584,7 @@
             <button type="button" data-v="obstacle">장애물</button><button type="button" data-v="wall">벽 너머</button>
           </div>
           <input type="hidden" id="fCond" value="base">
-        </div>
-        <div class="sect gated">
-          <div class="sect-title">동작 계획</div>
+          <div class="field-title">계획</div>
           <div class="plancards" id="planCards"></div>
           <div id="planPreview"></div>
           <div id="planEditor" hidden>
@@ -619,7 +592,14 @@
             <button type="button" class="btn small" id="planAdd">+ 단계 추가</button>
           </div>
           <input type="hidden" id="fPlan">
-          <label class="note">메모 (선택)<input id="fNote" placeholder="예: 매트 위치 변경"></label>
+          <details class="more">
+            <summary>세부 설정</summary>
+            <div class="form2">
+              <label>세션 ID<input id="fSession" placeholder="S101"></label>
+              <label>밴드<select id="fBand"><option value="5g">5GHz</option><option value="2.4g">2.4GHz</option></select></label>
+              <label class="wide2">메모<input id="fNote"></label>
+            </div>
+          </details>
         </div>
         <button class="btn big" id="colStart">수집 시작</button>
         <div class="row center">
@@ -1294,13 +1274,11 @@ function stepGuide(items, i, inStep) {
   const t = STEP_TEXT[planText(items)]?.[i];
   return t ? { now: t[1], detail: t[2] } : guideFor(items, i, inStep);
 }
-const PLAN_CARDS = [["all", "종합", "전부 3번 반복 · 낙상 6회"], ["std", "표준", "빈 방 · 움직임 · 정지 · 낙상 3회"], ["daily", "일상만", "빈 방 · 움직임 · 정지"],
-  ["fall", "낙상만", "낙상 5회"], ["test", "시험", "장비 확인용"], ["custom", "직접 만들기", "단계를 골라서"],
-  ["", "자유", "계획 없이 버튼으로"]];
+const PLAN_CARDS = [["all", "종합"], ["daily", "일상만"], ["fall", "낙상만"], ["", "자유"]];
 let planSel = "all";
-$("planCards").innerHTML = PLAN_CARDS.map(([v, t, sub]) => {
+$("planCards").innerHTML = PLAN_CARDS.map(([v, t]) => {
   const sec = parsePlan(PLANS[v] || "").reduce((a, s) => a + s.seconds, 0);
-  return `<button type="button" data-v="${v}">${t}${sec ? `<b>약 ${fmtDur(sec)}</b>` : ""}<small>${sub}</small></button>`;
+  return `<button type="button" data-v="${v}">${t}${sec ? `<b>${fmtDur(sec)}</b>` : ""}</button>`;
 }).join("");
 $("planCards").onclick = e => { const b = e.target.closest("button"); if (b) { planSel = b.dataset.v; setPlan(); } };
 $("condSeg").onclick = e => {
@@ -1380,17 +1358,13 @@ function renderCollect(d) {
     // suggest the next free ID once, and again whenever the typed ID has just been used (saved from any device)
     const used = (c.recent || []).some(s => s.session === $("fSession").value.trim());
     if ((!suggested || used) && c.next_session) { $("fSession").value = c.next_session; suggested = true; }
-    const on = d.receivers.filter(r => r.connected), lossy = on.filter(r => r.lost > 0);
+    const on = d.receivers.filter(r => r.connected);
     // usable frames/s: beamformed frames are dropped (pi/ingest/esp.py), so a good link can show ~50/s
     const fast = on.length && on.every(r => r.rate >= 40);
     const ready = on.length >= 3 && fast;  // loss is cumulative since start, so it only shows, never blocks
     $("colSetup").classList.toggle("locked", !ready);
     $("colStart").disabled = !ready;
     $("colStart").textContent = ready ? "수집 시작" : "장비 확인 필요";
-    $("colCheck").innerHTML =
-      `<span class="chip ${on.length >= 3 ? "ok" : "bad"}">수신기 ${on.length}/3</span>` +
-      `<span class="chip ${fast ? "ok" : "bad"}">속도 ${on.length ? Math.round(Math.min(...on.map(r => r.rate))) + "/s" : "-"}</span>` +
-      `<span class="chip ${lossy.length ? "bad" : "ok"}">손실 ${lossy.length ? lossy.reduce((a, r) => a + r.lost, 0) : 0}</span>`;
     countTimers.forEach(clearTimeout); countTimers = [];
     lastStep = lastCount = spokenKey = countedStep = null;
     return;
