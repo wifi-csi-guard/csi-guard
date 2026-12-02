@@ -176,8 +176,20 @@
   .addstep { background: #f8fafc; border-radius: 14px; padding: 16px 18px; }
   .stephead { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 15px; }
   .stephead small { color: var(--muted); font-size: 12px; }
-  .stepno { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; display: grid;
-            place-items: center; font-size: 12px; font-weight: 800; }
+  .flow { list-style: none; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 0; margin: 0 0 12px; }
+  .flow li { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: #94a3b8; }
+  .flow li + li::before { content: ""; width: 36px; height: 2px; background: var(--line); margin-right: 2px; }
+  .flow li span { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 12.5px;
+                  background: #e2e8f0; color: #64748b; }
+  .flow li.now { color: var(--text); }
+  .flow li.now span { background: var(--accent); color: #fff; box-shadow: 0 0 0 4px var(--accent-soft); }
+  .flow li.done { color: var(--ok); }
+  .flow li.done span { background: var(--ok); color: #fff; font-size: 0; }
+  .flow li.done span::before { content: "✓"; font-size: 13px; }
+  .flowhint { margin: 0 0 16px; font-size: 14.5px; font-weight: 600; color: var(--accent-strong); background: var(--accent-soft);
+              padding: 11px 14px; border-radius: 10px; }
+  .addstep { opacity: .5; transition: opacity .2s, box-shadow .2s; }
+  .addstep.focus { opacity: 1; box-shadow: inset 0 0 0 2px var(--accent-soft); }
   .linkbtn { margin-left: auto; font: inherit; font-size: 13px; font-weight: 600; color: var(--accent); background: none;
              border: 0; cursor: pointer; padding: 4px 6px; }
   .linkbtn:disabled { color: var(--muted); cursor: default; }
@@ -531,9 +543,13 @@
     </div>
     <div class="card">
       <h2>새 장치 추가</h2>
+      <ol class="flow" id="addFlow">
+        <li><span>1</span>수신기 전원 켜기</li><li><span>2</span>Wi-Fi 연결</li><li><span>3</span>등록 · 캘리브레이션</li>
+      </ol>
+      <p class="flowhint" id="addHint"></p>
       <div class="adds">
         <section class="addstep" id="bleCard">
-          <div class="stephead"><span class="stepno">1</span><b>Wi-Fi 연결</b><small>블루투스</small>
+          <div class="stephead"><b>찾은 수신기</b><small>블루투스</small>
             <button type="button" class="linkbtn" id="bleScan">다시 찾기</button></div>
           <div id="bleFound"></div>
           <div class="wifirow">
@@ -544,8 +560,8 @@
           <button class="btn" id="bleGo">Wi-Fi 연결</button>
           <div class="warn" id="bleMsg"></div>
         </section>
-        <section class="addstep">
-          <div class="stephead"><span class="stepno">2</span><b>등록 · 캘리브레이션</b></div>
+        <section class="addstep" id="regStep">
+          <div class="stephead"><b>등록 · 캘리브레이션</b></div>
           <div class="form2 one-col">
             <label>수신기<select id="addRx"></select></label>
             <label>이름<input id="addName" maxlength="20" placeholder="예: 수신기 A"></label>
@@ -894,8 +910,25 @@ function renderBle(b) {
   if (b.error) $("bleMsg").textContent = b.error;
 }
 
+// which step of adding a receiver the user is on, and one line saying what to do now
+function renderAddFlow(d) {
+  const b = d.ble, devs = d.devices || [], found = b?.found?.length || 0;
+  const unreg = devs.filter(x => !x.registered).length, regs = devs.filter(x => x.registered);
+  let step, hint;
+  if (unreg) { step = 3; hint = `Wi-Fi에 연결된 새 수신기 ${unreg}대: 이름과 공간을 넣고 '추가 후 캘리브레이션 시작'을 누르세요 (방을 비우고 60초)`; }
+  else if (b?.running) { step = 2; hint = "수신기에 Wi-Fi를 보내는 중입니다…"; }
+  else if (found) { step = 2; hint = `수신기 ${found}대를 찾았습니다. 비밀번호를 입력하고 'Wi-Fi 연결'을 누르세요`; }
+  else if (regs.length) { step = 4; hint = `수신기 ${regs.length}대 등록 완료. 새 수신기를 추가하려면 전원을 켜세요`; }
+  else { step = 1; hint = "수신기 전원을 켜세요. 20초 안에 아래에 자동으로 나타납니다"; }
+  [...$("addFlow").children].forEach((li, k) => { li.className = k + 1 < step ? "done" : k + 1 === step ? "now" : ""; });
+  $("addHint").textContent = hint;
+  $("bleCard").classList.toggle("focus", step <= 2);
+  $("regStep").classList.toggle("focus", step === 3);
+}
+
 function renderDevices(d) {
   renderBle(d.ble);
+  renderAddFlow(d);
   const devs = d.devices || [];
   if (devSel == null || !devs.some(x => x.rx_id === devSel)) devSel = devs[0]?.rx_id ?? null;
   $("devBody").innerHTML = devs.length ? devs.map(x => {
