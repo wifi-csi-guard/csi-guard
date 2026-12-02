@@ -167,6 +167,29 @@
   .steps span { color: var(--muted); font-size: 13px; }
   .switch { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
 
+  /* event timeline */
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; }
+  .filters button { font: inherit; font-size: 13px; font-weight: 600; border: 1px solid var(--line); background: #fff;
+                    color: #475569; border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+  .filters button span { color: var(--muted); font-weight: 500; margin-left: 2px; }
+  .filters button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .filters button.on span { color: #dbe5ff; }
+  #events li { display: grid; grid-template-columns: 64px 92px 1fr; align-items: center; gap: 10px; }
+  #events li.empty-note { display: block; }
+  .kind { justify-self: start; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; color: var(--c);
+          background: color-mix(in srgb, var(--c) 12%, #fff); white-space: nowrap; }
+  #events li.alert { font-weight: 700; }
+  #events li.alert span:last-child { color: var(--fall); }
+  /* phone preview */
+  .phone { margin: 4px auto 12px; width: 260px; height: 300px; border-radius: 34px; padding: 34px 12px 12px; position: relative;
+           background: linear-gradient(160deg, #1e293b, #334155); box-shadow: 0 10px 30px rgba(15, 23, 42, .25); }
+  .phone .notch { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: 80px; height: 14px;
+                  border-radius: 999px; background: #0f172a; }
+  .notif { background: rgba(255, 255, 255, .96); border-radius: 16px; padding: 10px 12px; font-size: 13px; color: #0f172a; }
+  .notif .nhead { display: flex; justify-content: space-between; font-size: 11px; color: #64748b; margin-bottom: 4px; }
+  .notif .napp { font-weight: 700; color: #317f6f; }
+  .notif p { margin: 3px 0 0; color: #334155; }
+
   /* collect tab */
   .check { list-style: none; padding: 0; margin: 0; font-size: 14px; }
   .check li { padding: 4px 0; }
@@ -395,6 +418,7 @@
 
   <!-- ② 신호: 점검 · 개발 -->
   <section class="tab" id="tab-signal" hidden>
+    <div class="kpis" id="gKpis"></div>
     <div id="rxCards"></div>
     <div class="tab two">
       <div class="card">
@@ -425,21 +449,42 @@
 
   <!-- 이벤트 로그 -->
   <section class="tab" id="tab-events" hidden>
+    <div class="kpis" id="eKpis"></div>
     <div class="card">
-      <h2>이벤트 로그 (최근이 위)</h2>
+      <div class="cardhead"><h2>이벤트 타임라인 (최근이 위)</h2><div class="filters" id="evFilters"></div></div>
       <ul id="events"><li class="empty-note">기록 없음</li></ul>
     </div>
   </section>
 
   <!-- 알림 설정 -->
   <section class="tab" id="tab-notify" hidden>
+    <div class="kpis" id="nKpis"></div>
+    <div class="devgrid">
+      <div class="card">
+        <h2>보호자 휴대폰 연결 (ntfy)</h2>
+        <ol class="steps">
+          <li><b>앱 설치</b><span>Play 스토어 / App Store에서 "ntfy" 설치 · 회원가입 없음</span></li>
+          <li><b>토픽 만들기</b><span>'새로 만들기'를 누르면 추측할 수 없는 토픽이 생깁니다 (토픽 이름이 곧 비밀번호)</span></li>
+          <li><b>구독</b><span>앱에서 + 를 누르고 아래 토픽 이름을 입력</span></li>
+          <li><b>테스트</b><span>'테스트 알림'을 눌러 휴대폰에 알림이 오는지 확인</span></li>
+        </ol>
+        <div class="row"><input id="ntfyTopic" placeholder="토픽 (예: csi-guard-…)" style="flex:1">
+          <button class="btn small" id="ntfySave">저장</button><button class="btn small" id="ntfyNew">새로 만들기</button>
+          <button class="btn small" id="ntfyTest">테스트 알림</button></div>
+        <div id="ntfyInfo" class="empty-note"></div>
+      </div>
+      <div class="card">
+        <h2>보호자 휴대폰에 보이는 알림</h2>
+        <div class="phone"><div class="notch"></div>
+          <div class="notif"><div class="nhead"><span class="napp">ntfy</span><span>지금</span></div>
+            <b>🚨 낙상 감지</b><p id="notifPreview"></p></div></div>
+        <p class="empty-note">긴급 우선순위라 무음 모드에서도 울립니다. 영상과 신호는 보내지 않고 시각과 신뢰도만 보냅니다.</p>
+      </div>
+    </div>
     <div class="card">
-      <h2>보호자 알림 (휴대폰 · ntfy)</h2>
-      <p class="empty-note">휴대폰에 ntfy 앱을 설치하고 아래 토픽을 구독하면 낙상 때 긴급 알림이 옵니다</p>
-      <div class="row"><input id="ntfyTopic" placeholder="토픽 (예: csi-guard-…)" style="flex:1">
-        <button class="btn small" id="ntfySave">저장</button><button class="btn small" id="ntfyNew">새로 만들기</button>
-        <button class="btn small" id="ntfyTest">테스트 알림</button></div>
-      <div id="ntfyInfo" class="empty-note"></div>
+      <h2>알림 발송 기록</h2>
+      <div class="scroll"><table class="tbl"><thead><tr><th>번호</th><th>시각</th><th>신뢰도</th><th>휴대폰 전송</th><th>보호자 조치</th></tr></thead>
+        <tbody id="sendLog"></tbody></table></div>
     </div>
   </section>
 
@@ -507,6 +552,7 @@
 
   <!-- ③ 수집 -->
   <section class="tab" id="tab-collect" hidden>
+    <div class="kpis" id="cKpis"></div>
     <div class="card" id="collectCard">
       <h2>데이터 수집</h2>
       <div id="colSetup">
@@ -909,6 +955,14 @@ function renderModel(d) {
 
 // ---------- signal tab ----------
 function renderSignalStats(d) {
+  const on = d.receivers.filter(r => r.connected), avg = k => on.length ? on.reduce((a, r) => a + (r[k] ?? 0), 0) / on.length : null;
+  const lost = d.receivers.reduce((a, r) => a + r.lost, 0);
+  $("gKpis").innerHTML = kpi("연결 수신기", `${on.length}/3`, on.length >= 3 ? "모두 연결" : "수신기 확인", on.length >= 3 ? "good" : "bad") +
+    kpi("평균 수신 속도", avg("rate") != null ? `${Math.round(avg("rate"))}/s` : "-", "판정에 쓰는 프레임 (빔포밍 제외)",
+        avg("rate") != null && avg("rate") < 40 ? "bad" : "") +
+    kpi("패킷 손실", lost, "시작 이후 누적") +
+    kpi("평균 RSSI", avg("rssi") != null ? `${Math.round(avg("rssi"))} dBm` : "-", "-30 ~ -60이면 양호") +
+    kpi("서브캐리어", on[0]?.n_sub ?? "-", on[0]?.n_sub > 200 ? "5GHz HE20" : on[0]?.n_sub ? "HT20" : "-");
   $("rxBody").innerHTML = d.receivers.length ? d.receivers.map(r => {
     const st = r.connected ? `<span class="pill" style="background:var(--ok)">연결</span>`
                            : `<span class="pill" style="background:var(--down)">끊김 ${Math.round(r.last_seen_s)}초</span>`;
@@ -925,10 +979,42 @@ function renderSignalStats(d) {
   $("infer").textContent = d.infer_ms != null ? `판정 ${d.infer_ms}ms` : "";
 }
 const eventText = e => e.kind === "state" ? "상태: " + name(e.state) : e.text;
+const KIND = { alert: ["낙상 알림", "var(--fall)"], ack: ["보호자", "var(--ok)"], state: ["상태", "var(--accent)"],
+               rx: ["수신기", "#0ea5e9"], device: ["장치", "var(--warn)"], learn: ["학습", "#8b5cf6"],
+               collect: ["수집", "#14b8a6"], notify: ["알림", "#64748b"] };
+const EV_FILTERS = [["all", "전체", null], ["fall", "낙상 · 조치", ["alert", "ack"]], ["state", "상태", ["state"]],
+                    ["device", "장치 · 수신기", ["rx", "device"]], ["learn", "학습", ["learn"]], ["collect", "수집", ["collect"]],
+                    ["notify", "알림", ["notify"]]];
+let evFilter = "all";
+$("evFilters").onclick = e => { const b = e.target.closest("button"); if (b) { evFilter = b.dataset.f; last && renderEvents(last); } };
 function renderEvents(d) {
-  $("events").innerHTML = d.events.length ? d.events.map(e =>
-    `<li class="${e.kind}"><time>${fmtT(e.t)}</time><span>${esc(eventText(e))}</span></li>`
-  ).join("") : '<li class="empty-note">기록 없음</li>';
+  const ev = d.events, n = ks => ev.filter(e => ks.includes(e.kind)).length;
+  $("eKpis").innerHTML = kpi("전체 이벤트", ev.length, "최근 200개까지 보관") +
+    kpi("낙상 알림", n(["alert"]), `보호자 조치 ${n(["ack"])}건`, n(["alert"]) ? "bad" : "") +
+    kpi("상태 변화", n(["state"]), "일상 ↔ 낙상") + kpi("장치 · 수신기", n(["rx", "device"]), "연결 · 끊김 · 캘리브레이션") +
+    kpi("학습 · 수집", n(["learn", "collect"]), "모델 학습 · 세션 저장");
+  $("evFilters").innerHTML = EV_FILTERS.map(([k, t, ks]) =>
+    `<button data-f="${k}" class="${evFilter === k ? "on" : ""}">${t} <span>${ks ? n(ks) : ev.length}</span></button>`).join("");
+  const ks = EV_FILTERS.find(f => f[0] === evFilter)[2], shown = ks ? ev.filter(e => ks.includes(e.kind)) : ev;
+  $("events").innerHTML = shown.length ? shown.map(e => { const k = KIND[e.kind] || [e.kind, "var(--muted)"];
+    return `<li class="${e.kind}"><time>${fmtT(e.t)}</time><span class="kind" style="--c:${k[1]}">${k[0]}</span>` +
+      `<span>${esc(eventText(e))}</span></li>`; }).join("") : '<li class="empty-note">해당 이벤트가 없습니다</li>';
+}
+
+function renderNotify(d) {
+  const recs = d.detections || [], sent = recs.filter(r => r.notified), failed = recs.filter(r => r.notified === false);
+  $("nKpis").innerHTML = kpi("휴대폰 알림", ntfyTopic ? "켜짐" : "꺼짐", ntfyTopic ? "낙상 때 긴급 푸시" : "토픽을 만들고 구독하세요", ntfyTopic ? "good" : "bad") +
+    kpi("토픽", ntfyTopic ? ntfyTopic.slice(0, 10) + "…" : "-", "토픽 이름이 곧 비밀번호") +
+    kpi("보낸 알림", `${ntfyTopic ? sent.length : 0}건`, "이번 실행 중") +
+    kpi("전송 실패", `${failed.length}건`, "인터넷 연결 확인", failed.length ? "bad" : "");
+  const r = recs[0];
+  $("notifPreview").textContent = `${r?.wall || new Date().toLocaleString("sv-SE")} 낙상이 감지되었습니다 (신뢰도 ` +
+    `${r?.confidence != null ? Math.round(r.confidence * 100) : 92}%)`;
+  const ACT = { confirmed: "응급 확인", false_alarm: "오탐지" };
+  $("sendLog").innerHTML = recs.length ? recs.map(x => `<tr><td>#${x.id}</td><td>${esc(x.wall || "")}</td>` +
+    `<td class="num">${x.confidence != null ? Math.round(x.confidence * 100) + "%" : "-"}</td>` +
+    `<td><span class="st" style="--c:${x.notified ? "var(--ok)" : "var(--fall)"}">${x.notified ? (ntfyTopic ? "전송" : "토픽 없음") : "실패"}</span></td>` +
+    `<td>${ACT[x.action] || "미처리"}</td></tr>`).join("") : '<tr><td colspan="5" class="empty-note">아직 보낸 알림이 없습니다</td></tr>';
 }
 
 // viridis-like colour map for 1..255 (0 = no data)
@@ -1201,6 +1287,15 @@ function renderCollect(d) {
   const c = d.collect;
   if (!c) { $("collectCard").innerHTML = '<p class="empty-note">이 대시보드는 수집 기능 없이 실행됐습니다</p>'; return; }
   collecting = c.recording;
+  {
+    const on = d.receivers.filter(r => r.connected), ok = on.length >= 3 && on.every(r => r.rate >= 40);
+    $("cKpis").innerHTML = (c.recording
+      ? kpi("수집 중", c.session, `경과 ${fmtT(c.elapsed_s)}`, "bad") + kpi("패킷", c.packets, "이번 세션")
+      : kpi("장비 준비", ok ? "준비됨" : "확인 필요", `수신기 ${on.length}/3 · 40/s 이상`, ok ? "good" : "bad") +
+        kpi("다음 세션", c.next_session || "-", "자동으로 채워짐")) +
+      kpi("저장 위치", c.synced ? "Drive" : "이 PC", c.synced ? "팀 폴더에 자동 공유" : "Drive에 직접 올려야 함", c.synced ? "good" : "bad") +
+      kpi("최근 수집", `${(c.recent || []).length}세션`, (c.recent || [])[0] ? `마지막 ${c.recent[0].session}` : "이번 실행 중 없음");
+  }
   $("colSetup").hidden = c.recording; $("colRun").hidden = !c.recording;
   const where = $("colWhere");
   where.textContent = c.synced ? `Drive 자동 저장 · ${c.root}` : `Drive 폴더가 아님 · 이 PC에만 저장 · ${c.root}`;
@@ -1331,6 +1426,7 @@ function render(d) {
   if (tab === "status" || tab === "alerts") renderKpis(d);
   if (tab === "signal") renderSignalStats(d);
   if (tab === "events") renderEvents(d);
+  if (tab === "notify") renderNotify(d);
   calibrating = (d.devices || []).some(x => x.status === "calibrating");
   if (tab === "devices") renderDevices(d);
   if (tab === "model") renderModel(d);
