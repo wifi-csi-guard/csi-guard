@@ -87,9 +87,6 @@
   #figure .body { stroke-width: 7; stroke-linecap: round; fill: none; }
   #stateName { font-size: 52px; font-weight: 800; margin: 0; line-height: 1.1; }
   #stateMeta { color: var(--muted); font-size: 16px; margin-top: 6px; }
-  #rxDots { margin-top: 14px; display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
-  #rxDots span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%;
-                         margin-right: 5px; background: var(--c); vertical-align: 0; }
   #live { width: 100%; height: 180px; display: block; border-radius: 8px; background: var(--bg); }
 
   /* signal tab */
@@ -427,7 +424,6 @@
       <div>
         <p id="stateName">신호 없음</p>
         <div id="stateMeta"></div>
-        <div id="rxDots"></div>
       </div>
     </div>
     <div class="card">
@@ -441,20 +437,6 @@
   <section class="tab" id="tab-signal" hidden>
     <div class="kpis" id="gKpis"></div>
     <div id="rxCards"></div>
-    <div class="tab two">
-      <div class="card">
-        <h2>수신기</h2>
-        <div class="scroll"><table>
-          <thead><tr><th>수신기</th><th>상태</th><th>수신/초</th><th>손실</th><th>RSSI</th><th>서브캐리어</th><th>판정</th></tr></thead>
-          <tbody id="rxBody"><tr><td colspan="7" class="empty-note">아직 없음</td></tr></tbody>
-        </table></div>
-      </div>
-      <div class="card">
-        <h2>판정 확률 (수신기 평균)</h2>
-        <div id="bars"><p class="empty-note">판정 전</p></div>
-        <div id="infer" class="axis"></div>
-      </div>
-    </div>
   </section>
 
   <!-- 낙상 이력 -->
@@ -462,7 +444,7 @@
     <div class="kpis" id="aKpis"></div>
     <div class="card">
       <h2>낙상 감지 기록 · 보호자 조치</h2>
-      <table class="tbl"><thead><tr><th>번호</th><th>시각</th><th>신뢰도</th><th>보호자 조치</th></tr></thead>
+      <table class="tbl"><thead><tr><th>번호</th><th>시각</th><th>보호자 조치</th></tr></thead>
         <tbody id="detections"></tbody></table>
     </div>
     <div class="card">
@@ -477,12 +459,6 @@
     <div class="devgrid">
       <div class="card">
         <h2>보호자 휴대폰 연결 (ntfy)</h2>
-        <ol class="steps">
-          <li><b>앱 설치</b></li>
-          <li><b>토픽 만들기</b></li>
-          <li><b>구독</b></li>
-          <li><b>테스트</b></li>
-        </ol>
         <div class="row"><input id="ntfyTopic" placeholder="토픽 (예: csi-guard-…)" style="flex:1">
           <button class="btn small" id="ntfySave">저장</button><button class="btn small" id="ntfyNew">새로 만들기</button>
           <button class="btn small" id="ntfyTest">테스트 알림</button></div>
@@ -504,19 +480,11 @@
 
   <!-- 장치 설정 -->
   <section class="tab" id="tab-devices" hidden>
-    <div class="card">
-      <div class="kvgrid">
-        <dl class="kv" id="kvIngest"></dl>
-        <dl class="kv" id="kvPresence"></dl>
-        <dl class="kv" id="kvFall"></dl>
-      </div>
-      <div class="empty-note" id="ntfyLine"></div>
-    </div>
     <div class="devgrid">
       <div class="card">
         <div class="cardhead"><h2>가정 내 장치</h2><button class="btn small" id="calAll">전체 캘리브레이션</button></div>
-        <div class="scroll"><table class="tbl dev"><thead><tr><th>이름</th><th>공간</th><th>연결</th><th>채널</th><th>RSSI</th><th>잡음</th><th>상태</th></tr></thead>
-          <tbody id="devBody"><tr><td colspan="7" class="empty-note">수신기를 켜면 여기에 나타납니다</td></tr></tbody></table></div>
+        <div class="scroll"><table class="tbl dev"><thead><tr><th>이름</th><th>공간</th><th>RSSI</th><th>상태</th></tr></thead>
+          <tbody id="devBody"><tr><td colspan="4" class="empty-note">수신기를 켜면 여기에 나타납니다</td></tr></tbody></table></div>
         <div class="addform">
           <h3>장치 추가</h3>
           <div class="form2">
@@ -543,13 +511,7 @@
         <svg id="mCurve" viewBox="0 0 640 260" role="img" aria-label="학습 곡선"></svg>
       </div>
       <div class="card">
-        <h2>학습 방식</h2>
-        <ol class="steps">
-          <li><b>데이터가 들어오면</b></li>
-          <li><b>다시 학습</b></li>
-          <li><b>검증</b></li>
-          <li><b>교체</b></li>
-        </ol>
+        <h2>학습</h2>
         <div class="row"><button class="btn" id="learnNow">지금 학습</button>
           <label class="switch"><input type="checkbox" id="learnAuto"> 데이터가 들어오면 자동 학습</label></div>
         <div class="empty-note" id="learnStatus"></div>
@@ -720,7 +682,7 @@ const kpi = (label, value, _sub, tone) => `<div class="kpi ${tone || ""}"><small
 function renderKpis(d) {
   const on = d.receivers.filter(r => r.connected).length, pr = d.presence?.state || "waiting";
   const recs = d.detections || [], today = new Date().toLocaleDateString("sv-SE");
-  const nToday = recs.filter(r => (r.wall || "").startsWith(today)).length, lh = d.learn?.history?.at(-1);
+  const nToday = recs.filter(r => (r.wall || "").startsWith(today)).length;
   $("sKpis").innerHTML =
     kpi("현재 상태", d.state === "fall" ? "낙상" : d.state ? "일상" : "신호 없음", d.state ? `${fmtDur(d.since || 0)}째` : "수신기를 확인하세요",
         d.state === "fall" ? "bad" : d.state ? "good" : "") +
@@ -728,11 +690,7 @@ function renderKpis(d) {
     kpi("수신기", `${on}/3`, on ? `최저 ${Math.round(Math.min(...d.receivers.filter(r => r.connected).map(r => r.rate)))}/s` : "연결 없음",
         on >= 3 ? "good" : "bad") +
     kpi("오늘 낙상 알림", `${nToday}건`, recs.some(r => !r.action) ? `미처리 ${recs.filter(r => !r.action).length}건` : "모두 처리",
-        recs.some(r => !r.action) ? "bad" : "") +
-    (dep => kpi("실시간 모델", dep ? `탐지 ${pct(dep.cv.recall)}` : "초기 모델",
-      dep ? `오탐 ${pct(dep.cv.false_alarm)} · 세션 ${dep.sessions.length}개로 학습`
-          : lh ? `최근 재학습 탐지 ${pct(lh.cv.recall)} · 목표 미달로 미교체` : "S108로 학습"))
-    ([...(d.learn?.history || [])].reverse().find(h => h.deployed));
+        recs.some(r => !r.action) ? "bad" : "");
   const n = k => recs.filter(r => r.action === k).length;
   $("aKpis").innerHTML = kpi("전체 알림", `${recs.length}건`, "이번 실행 중") +
     kpi("미처리", `${n(null) + n(undefined)}건`, "보호자 확인 필요", n(null) + n(undefined) ? "bad" : "") +
@@ -747,9 +705,7 @@ function renderStatus(d) {
   const pr = d.presence;
   $("stateMeta").textContent = (d.state ? `${fmtDur(d.since || 0)}째` : "") + (pr && pr.state !== "waiting"
     ? ` · ${PRES[pr.state][0]}` + (pr.since_motion_s != null ? ` (마지막 움직임 ${fmtDur(pr.since_motion_s)} 전)` : "") : "");
-  $("rxDots").innerHTML = d.receivers.length ? d.receivers.map(r =>
-    `<span style="--c:${r.connected ? "var(--ok)" : "var(--down)"}">rx${r.rx_id}${r.connected ? "" : " 끊김"}</span>`).join("")
-    : "";
+
 }
 
 // motion index of every receiver over the last 20 s, one line each (from /api/csi?img=0)
@@ -783,18 +739,17 @@ function drawLive(rx) {
 let lastRecKey = null;
 function renderAlert(d) {
   $("alert").classList.toggle("on", !!d.alert);
-  if (d.alert) $("alertMeta").textContent = `${d.alert.wall || fmtT(d.alert.t)} · 신뢰도 ` +
-    `${d.alert.confidence != null ? Math.round(d.alert.confidence * 100) + "%" : "-"}` +
+  if (d.alert) $("alertMeta").textContent = `${d.alert.wall || fmtT(d.alert.t)}` +
     `${d.alert.notified === false ? " · 휴대폰 알림 실패" : ""}`;
   const ACT = { confirmed: "응급 확인", false_alarm: "오탐지" };
   const recKey = JSON.stringify(d.detections || []);
   if (recKey === lastRecKey) return;  // re-rendering every poll would close an open dropdown
   lastRecKey = recKey;
   $("detections").innerHTML = (d.detections || []).length ? d.detections.map(r =>
-    `<tr><td>#${r.id}</td><td>${esc(r.wall || "")}</td><td class="num">${r.confidence != null ? Math.round(r.confidence * 100) + "%" : "-"}</td>` +
+    `<tr><td>#${r.id}</td><td>${esc(r.wall || "")}</td>` +
     `<td><select data-id="${r.id}"><option value="">미처리</option>` +
     Object.entries(ACT).map(([k, v]) => `<option value="${k}"${r.action === k ? " selected" : ""}>${v}</option>`).join("") +
-    `</select></td></tr>`).join("") : '<tr><td colspan="4" class="empty-note">아직 없음</td></tr>';
+    `</select></td></tr>`).join("") : '<tr><td colspan="3" class="empty-note">아직 없음</td></tr>';
 }
 
 // ---------- device settings ----------
@@ -827,30 +782,15 @@ $("devDetail").onclick = e => {
 };
 
 function renderDevices(d) {
-  const devs = d.devices || [], ing = d.ingest || {}, eng = d.engine || {}, pr = eng.presence || {}, fa = eng.fall || {};
-  const kv = rows => rows.map(([k, v, cls]) => k === null ? `<dt class="head">${v}</dt>`
-    : `<dt>${k}</dt><dd${cls ? ` class="${cls}"` : ""}>${v}</dd>`).join("");
-  $("kvIngest").innerHTML = kv([[null, "수신 (Wi-Fi UDP)"], ["파싱 성공 프레임", ing.frames ?? 0], ["디코드 오류", ing.decode_errors ?? 0],
-    ["제외 (무효 · 빔포밍)", ing.dropped ?? 0], ["패킷 손실 (seq)", ing.lost ?? 0], ["연결 수신기", `${ing.connected ?? 0}/${ing.receivers ?? 0}`]]);
-  const pres = d.presence?.state || "waiting";
-  $("kvPresence").innerHTML = kv([[null, "재실 판정"],
-    ["상태", pres === "waiting" ? "캘리브레이션 필요" : "동작 중", pres === "waiting" ? "off-dot" : "on-dot"],
-    ["현재", PRES[pres][0]], ["판정 횟수", pr.ticks ?? 0], ["skip 횟수", pr.skips ?? 0],
-    ["퇴실 기준", `${pr.timeout_s ?? 60}초 무움직임`]]);
-  $("kvFall").innerHTML = kv([[null, "낙상 모델 (사건 단위)"], ["상태", fa.loaded ? "가동 중" : "없음", fa.loaded ? "on-dot" : "off-dot"],
-    ["판정한 사건", fa.judged ?? 0], ["보정 대기 횟수", fa.waiting ?? 0],
-    ["알림 임계값", fa.threshold != null ? Math.round(fa.threshold * 100) + "%" : "-"]]);
-  $("ntfyLine").textContent = ntfyTopic ? `알림(ntfy): 활성 · 토픽 ${ntfyTopic}` : "알림(ntfy): 비활성 · 알림 설정에서 토픽을 만드세요";
-
+  const devs = d.devices || [];
   if (devSel == null || !devs.some(x => x.rx_id === devSel)) devSel = devs[0]?.rx_id ?? null;
   $("devBody").innerHTML = devs.length ? devs.map(x => {
     const st = DEV_ST[x.status], c = x.calibration;
     const rssi = c ? `${fmt(c.base_rssi)}→${fmt(x.rssi)}` : fmt(x.rssi);
     return `<tr data-rx="${x.rx_id}" class="${x.rx_id === devSel ? "sel" : ""}"><td>${esc(x.name || `rx${x.rx_id}`)}</td>` +
-      `<td>${esc(x.room || "-")}</td><td>Wi-Fi</td><td>${x.channel ?? "-"}</td><td class="num">${rssi}</td>` +
-      `<td class="num">${fmt(x.noise, "dBm")}</td><td><span class="st" style="--c:${st[1]}">${st[0]}` +
+      `<td>${esc(x.room || "-")}</td><td class="num">${rssi}</td><td><span class="st" style="--c:${st[1]}">${st[0]}` +
       `${x.status === "calibrating" ? ` ${Math.ceil(x.cal_left_s)}초` : ""}</span></td></tr>`;
-  }).join("") : '<tr><td colspan="7" class="empty-note">수신기를 켜면 여기에 나타납니다</td></tr>';
+  }).join("") : '<tr><td colspan="4" class="empty-note">수신기를 켜면 여기에 나타납니다</td></tr>';
 
   const unreg = devs.filter(x => !x.registered).map(x => x.rx_id), key = unreg.join(",");
   if (key !== addKey) {  // rebuild only when it changes: an open dropdown would close every poll
@@ -864,15 +804,13 @@ function renderDevices(d) {
   if (!x) { box.innerHTML = '<h3>장치 상세</h3><p class="empty-note">수신기를 켜면 Wi-Fi로 자동으로 나타납니다</p>'; return; }
   const rate = d.receivers.find(r => r.rx_id === x.rx_id)?.rate, c = x.calibration, st = DEV_ST[x.status];
   const head = `<h3>${esc(x.name || `rx${x.rx_id} (미등록)`)}</h3><div class="devsub">rx${x.rx_id} · ${esc(x.room || "공간 없음")} · ` +
-    `${esc(x.addr || "주소 모름")} · 가동 ${x.uptime_s != null ? fmtDur(x.uptime_s) : "-"} · <span class="st" style="--c:${st[1]}">${st[0]}</span></div>`;
+    `<span class="st" style="--c:${st[1]}">${st[0]}</span></div>`;
   const drift = c && x.rssi != null && Math.abs(x.rssi - c.base_rssi) > 5;  // the receiver or the router moved?
   const ratio = c && x.level != null ? ` (×${(x.level / c.motion_base).toFixed(1)})` : "";
   const tile = (k, v, bad) => `<div class="tile"><small>${k}</small><b${bad ? ' class="bad"' : ""}>${v}</b></div>`;
   const tiles = `<div class="tiles">` +
     tile("기준 RSSI", fmt(c?.base_rssi, " dBm")) + tile("현재 RSSI", fmt(x.rssi, " dBm"), drift) +
-    tile("잡음 바닥", fmt(x.noise, " dBm")) + tile("채널 · 대역폭", x.channel != null ? `${x.channel} · ${x.bandwidth}MHz` : "-") +
-    tile("서브캐리어", x.n_sub ?? "-") + tile("수신 속도", fmt(rate, "/s")) +
-    tile("움직임 임계값", fmt(c?.threshold, "", 3)) + tile("빈 방 기준값", fmt(c?.motion_base, "", 3)) +
+    tile("수신 속도", fmt(rate, "/s")) + tile("움직임 임계값", fmt(c?.threshold, "", 3)) +
     tile("현재 움직임", fmt(x.level, "", 3) + ratio, c && x.level > c.threshold) +
     tile("측정 시각", c ? c.at.slice(5, 16) : "-") + `</div>`;
   let cal;
@@ -1021,20 +959,6 @@ function renderSignalStats(d) {
     kpi("패킷 손실", lost, "시작 이후 누적") +
     kpi("평균 RSSI", avg("rssi") != null ? `${Math.round(avg("rssi"))} dBm` : "-", "-30 ~ -60이면 양호") +
     kpi("서브캐리어", on[0]?.n_sub ?? "-", on[0]?.n_sub > 200 ? "5GHz HE20" : on[0]?.n_sub ? "HT20" : "-");
-  $("rxBody").innerHTML = d.receivers.length ? d.receivers.map(r => {
-    const st = r.connected ? `<span class="pill" style="background:var(--ok)">연결</span>`
-                           : `<span class="pill" style="background:var(--down)">끊김 ${Math.round(r.last_seen_s)}초</span>`;
-    const lab = r.label ? `<span style="color:${color(r.label)}">${esc(name(r.label))}</span>`
-                        : `<span class="empty-note">${esc(r.note === "gap" ? "빈 구간" : r.note === "warming up" ? "준비 중" : "-")}</span>`;
-    return `<tr><td>rx${r.rx_id}</td><td>${st}</td><td class="num">${r.rate}</td><td class="num">${r.lost}</td>` +
-           `<td class="num">${r.rssi ?? "-"}</td><td class="num">${r.n_sub ?? "-"}</td><td>${lab}</td></tr>`;
-  }).join("") : '<tr><td colspan="7" class="empty-note">아직 없음</td></tr>';
-  const keys = ORDER.filter(k => k in d.probs).concat(Object.keys(d.probs).filter(k => !ORDER.includes(k)));
-  $("bars").innerHTML = keys.length ? keys.map(k => {
-    const p = Math.round(d.probs[k] * 100);
-    return `<div class="bar"><span>${esc(name(k))}</span><div class="track"><div class="fill" style="width:${p}%;background:${color(k)}"></div></div><span class="pct">${p}%</span></div>`;
-  }).join("") : '<p class="empty-note">판정 전</p>';
-  $("infer").textContent = d.infer_ms != null ? `판정 ${d.infer_ms}ms` : "";
 }
 const eventText = e => e.kind === "state" ? "상태: " + name(e.state) : e.text;
 const KIND = { alert: ["낙상 알림", "var(--fall)"], ack: ["보호자", "var(--ok)"], state: ["상태", "var(--accent)"],
@@ -1058,7 +982,6 @@ function renderEvents(d) {
 function renderNotify(d) {
   const recs = d.detections || [], sent = recs.filter(r => r.notified), failed = recs.filter(r => r.notified === false);
   $("nKpis").innerHTML = kpi("휴대폰 알림", ntfyTopic ? "켜짐" : "꺼짐", ntfyTopic ? "낙상 때 긴급 푸시" : "토픽을 만들고 구독하세요", ntfyTopic ? "good" : "bad") +
-    kpi("토픽", ntfyTopic ? ntfyTopic.slice(0, 10) + "…" : "-", "토픽 이름이 곧 비밀번호") +
     kpi("보낸 알림", `${ntfyTopic ? sent.length : 0}건`, "이번 실행 중") +
     kpi("전송 실패", `${failed.length}건`, "인터넷 연결 확인", failed.length ? "bad" : "");
   const r = recs[0];
