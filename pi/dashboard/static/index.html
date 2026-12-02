@@ -374,8 +374,7 @@
   <div class="navgroup">모니터링</div>
   <nav>
     <a href="#status" data-tab="status" id="nStatus"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg><b>실시간 관제</b><i id="nStatusDot"></i></a>
-    <a href="#alerts" data-tab="alerts" id="nAlerts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg><b>낙상 이력</b><i id="nAlertsDot"></i></a>
-    <a href="#events" data-tab="events" id="nEvents"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg><b>이벤트 로그</b><i id="nEventsDot"></i></a>
+    <a href="#alerts" data-tab="alerts" id="nAlerts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg><b>기록</b><i id="nAlertsDot"></i></a>
   </nav>
   <div class="navgroup">관리</div>
   <nav>
@@ -444,11 +443,6 @@
       <table class="tbl"><thead><tr><th>번호</th><th>시각</th><th>신뢰도</th><th>보호자 조치</th></tr></thead>
         <tbody id="detections"></tbody></table>
     </div>
-  </section>
-
-  <!-- 이벤트 로그 -->
-  <section class="tab" id="tab-events" hidden>
-    <div class="kpis" id="eKpis"></div>
     <div class="card">
       <div class="cardhead"><h2>이벤트 타임라인 (최근이 위)</h2><div class="filters" id="evFilters"></div></div>
       <ul id="events"><li class="empty-note">기록 없음</li></ul>
@@ -653,7 +647,7 @@ const $ = id => document.getElementById(id);
 let last = null;  // latest /api/state
 
 // ---------- tabs ----------
-const TABS = { status: "실시간 관제", alerts: "낙상 이력", events: "이벤트 로그", devices: "장치 설정 · 가정 내 장치",
+const TABS = { status: "실시간 관제", alerts: "기록", devices: "장치 설정 · 가정 내 장치",
                notify: "알림 설정", signal: "신호 점검", collect: "데이터 수집", model: "모델 학습" };
 let tab = "status";
 function applyTab() {
@@ -982,10 +976,6 @@ let evFilter = "all";
 $("evFilters").onclick = e => { const b = e.target.closest("button"); if (b) { evFilter = b.dataset.f; last && renderEvents(last); } };
 function renderEvents(d) {
   const ev = d.events, n = ks => ev.filter(e => ks.includes(e.kind)).length;
-  $("eKpis").innerHTML = kpi("전체 이벤트", ev.length, "최근 200개까지 보관") +
-    kpi("낙상 알림", n(["alert"]), `보호자 조치 ${n(["ack"])}건`, n(["alert"]) ? "bad" : "") +
-    kpi("상태 변화", n(["state"]), "일상 ↔ 낙상") + kpi("장치 · 수신기", n(["rx", "device"]), "연결 · 끊김 · 캘리브레이션") +
-    kpi("학습 · 수집", n(["learn", "collect"]), "모델 학습 · 세션 저장");
   $("evFilters").innerHTML = EV_FILTERS.map(([k, t, ks]) =>
     `<button data-f="${k}" class="${evFilter === k ? "on" : ""}">${t} <span>${ks ? n(ks) : ev.length}</span></button>`).join("");
   const ks = EV_FILTERS.find(f => f[0] === evFilter)[2], shown = ks ? ev.filter(e => ks.includes(e.kind)) : ev;
@@ -1381,7 +1371,6 @@ function renderNav(d) {
   const recs = d.detections || [], open = recs.filter(r => !r.action).length;
   nav("Alerts", d.alert ? "낙상 감지! 확인 필요" : open ? `미처리 ${open}건` : recs.length ? `기록 ${recs.length}건 · 모두 처리` : "기록 없음",
       d.alert || open ? "var(--fall)" : "var(--ok)", !!(d.alert || open));
-  nav("Events", d.events.length ? eventText(d.events[0]) : "기록 없음", d.events.length ? "var(--accent)" : "var(--unknown)");
   const devs = (d.devices || []).filter(x => x.registered), cal = devs.filter(x => x.status === "calibrating");
   const newRx = (d.devices || []).filter(x => !x.registered).length;
   nav("Devices", cal.length ? `캘리브레이션 중 ${Math.ceil(Math.max(...cal.map(x => x.cal_left_s)))}초`
@@ -1418,7 +1407,7 @@ function render(d) {
   if (tab === "status") renderStatus(d);
   if (tab === "status" || tab === "alerts") renderKpis(d);
   if (tab === "signal") renderSignalStats(d);
-  if (tab === "events") renderEvents(d);
+  if (tab === "alerts") renderEvents(d);
   if (tab === "notify") renderNotify(d);
   calibrating = (d.devices || []).some(x => x.status === "calibrating");
   if (tab === "devices") renderDevices(d);
