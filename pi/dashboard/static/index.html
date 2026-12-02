@@ -23,10 +23,6 @@
   .tchip::before { width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--unknown)); flex-shrink: 0; }
   aside h1 { font-size: 19px; margin: 0; }
   .navgroup { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--muted); margin: 12px 12px 2px; }
-  .fallbox { margin: auto 0 0; padding: 12px; border-top: 1px solid var(--line); display: grid;
-             grid-template-columns: auto 1fr; gap: 6px 10px; font-size: 13px; }
-  .fallbox dt { color: var(--muted); }
-  .fallbox dd { margin: 0; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
   .topbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
   .topbar h2 { margin-right: 6px; }
   .tchip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; padding: 4px 10px;
@@ -52,7 +48,7 @@
     body { display: block; }
     aside { height: auto; flex-direction: row; align-items: center; border-right: 0; border-bottom: 1px solid var(--line);
             padding: 6px 8px; overflow-x: auto; z-index: 1; scrollbar-width: none; }
-    .brand, .navgroup, .fallbox, #pageTitle, .clock small { display: none; }
+    .brand, .navgroup, #pageTitle, .clock small { display: none; }
     nav { flex-direction: row; }
     nav a { padding: 8px 10px; border-left: 0; border-bottom: 3px solid transparent; white-space: nowrap; }
     nav a small { display: none; }  /* the dot carries the status on a phone */
@@ -311,7 +307,6 @@
   nav a i { width: 9px; height: 9px; }
   nav a b { font-size: 14.5px; font-weight: 600; }
   nav a small { font-size: 12px; }
-  .fallbox { margin: auto 2px 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #f8fafc; }
   main { padding: 26px 32px 36px; max-width: 1280px; }
   .topbar { margin-bottom: 20px; gap: 8px; }
   #pageTitle { font-size: 24px; font-weight: 800; letter-spacing: -0.03em; margin-right: 8px; }
@@ -384,7 +379,6 @@
     <a href="#collect" data-tab="collect" id="nCollect"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg><b>데이터 수집</b><i id="nCollectDot"></i></a>
     <a href="#model" data-tab="model" id="nModel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-7"/><path d="M16 7h4v4"/></svg><b>모델 학습</b><i id="nModelDot"></i></a>
   </nav>
-  <dl class="fallbox"><dt>낙상 상태</dt><dd id="fbState">대기</dd><dt>마지막 낙상</dt><dd id="fbLast">-</dd></dl>
 </aside>
 <main>
   <div class="topbar">
@@ -1396,9 +1390,6 @@ function renderNav(d) {
   const p = PRES[d.presence?.state || "waiting"];
   chip("chipPresence", p[0], p[1]);
   chip("chipOnline", on ? "온라인" : "오프라인", on ? "var(--ok)" : "var(--down)");
-  $("fbState").textContent = d.state === "fall" ? "낙상" : d.state ? "일상" : "대기";
-  $("fbState").style.color = d.state === "fall" ? "var(--fall)" : "";
-  $("fbLast").textContent = recs.length ? (recs[0].wall || "").slice(5, 16) : "-";
 }
 
 function render(d) {
