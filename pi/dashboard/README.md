@@ -9,6 +9,7 @@ WiFi Care 웹 대시보드. 실시간 판정(`pi/detector/live.py`)을 함께 �
 | `state.py` | 화면에 보여줄 상태 · 기록 · 수신기 통계, 낙상 알림과 재알림 방지(`AlertManager`), 보호자 조치 저장 |
 | `devices.py` | 장치 등록(이름 · 공간), 빈 방 캘리브레이션(낙상 감지기 기준값으로 전달), 재실 / 퇴실 |
 | `notify.py` | 보호자 휴대폰 알림 (ntfy) |
+| `ble_setup.py` | 수신기 Wi-Fi 설정을 블루투스로 (ESP BLE Provisioning 프로토콜, security 1). extra `ble` (bleak · cryptography) |
 | `collect.py` | 화면에서 학습 데이터 수집 (`CollectController`). `pi.collect.record.Recorder`를 그대로 감싸서 CLI 수집과 같은 파일을 만든다 |
 | `csi_preview.py` | 신호 점검 화면용: 수신기별 최근 10초 진폭을 시간 · 서브캐리어로 묶어 작게 보냄 |
 | `static/index.html` | 화면 (1초마다 `/api/state` 조회, 휴대폰 화면 대응, 밝은 테마) |
@@ -67,6 +68,8 @@ Drive 폴더는 `X:\내 드라이브\csi-guard-data`(또는 `My Drive`)를 자�
 | `POST /api/devices/add` | `{rx_id, name, room}` 등록하고 바로 빈 방 캘리브레이션 |
 | `POST /api/devices/calibrate` | `{rx_id \| null}` 한 대 또는 등록된 전부 캘리브레이션 |
 | `POST /api/devices/remove` | `{rx_id}` |
+| `POST /api/ble/scan` | 블루투스 설정 모드인 수신기(`PROV_CARE_*`) 찾기 |
+| `POST /api/ble/setup` | `{addresses, ssid, password}` 고른 수신기에 Wi-Fi 보내기. 비밀번호는 저장하지 않음 |
 | `POST /api/learn` | 지금 재학습. `POST /api/learn/auto` `{on}` 자동 재학습 켜기 / 끄기 |
 | `POST /api/collect/start` | `{session, subject, layout, band, condition, note, plan}` → 수집 시작. 잘못된 입력 400, 이미 수집 중이거나 같은 세션 폴더가 있으면 409 |
 | `POST /api/collect/label` | `{"label": "empty" \| "moving" \| "still" \| "fall" \| null}` |

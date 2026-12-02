@@ -73,6 +73,7 @@ class DashboardState:
         self.devices = None  # pi.dashboard.devices.Devices: registration, calibration, presence
         self.fall_events = None  # LiveFallEvents, for its counters on the device screen
         self.learner = None  # pi.models.feature.learn.Learner
+        self.ble = None  # pi.dashboard.ble_setup.BleJob: receivers' Wi-Fi over Bluetooth
 
     # --- inputs (detector thread) ---
     def attach(self, core) -> None:

@@ -170,6 +170,21 @@
   .more .form2 { margin-top: 10px; }
   .form2 .wide2 { grid-column: span 2; }
 
+  /* Bluetooth setup */
+  .blelist { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); margin-bottom: 4px; }
+  .blelist label { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px;
+                   background: #f8fafc; font-size: 14px; cursor: pointer; }
+  .blelist span { margin-left: auto; font-size: 12px; color: var(--muted); }
+  #bleCard .btn { margin-top: 12px; }
+  .bleitem { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; }
+  .usbsteps { list-style: none; display: flex; gap: 8px; flex-wrap: wrap; padding: 0; margin: 8px 0 6px; }
+  .usbsteps li { font-size: 13px; font-weight: 600; padding: 5px 12px; border-radius: 999px; background: #f1f5f9; color: var(--muted); }
+  .usbsteps li.now { background: var(--accent-soft); color: var(--accent); }
+  .usbsteps li.done { background: color-mix(in srgb, var(--ok) 12%, #fff); color: var(--ok); }
+  .usbsteps li.done::before { content: "✓ "; }
+  .usbsteps li.fail { background: color-mix(in srgb, var(--fall) 12%, #fff); color: var(--fall); }
+  .okmsg { color: var(--ok); font-weight: 600; font-size: 14px; }
+
   /* event timeline */
   .filters { display: flex; gap: 6px; flex-wrap: wrap; }
   .filters button { font: inherit; font-size: 13px; font-weight: 600; border: 1px solid var(--line); background: #fff;
@@ -498,6 +513,17 @@
       </div>
       <div class="card" id="devDetail"><p class="empty-note">장치를 고르세요</p></div>
     </div>
+    <div class="card" id="bleCard">
+      <div class="cardhead"><h2>블루투스로 장치 추가</h2><button class="btn small" id="bleScan">주변 장치 찾기</button></div>
+      <div id="bleFound"><p class="empty-note">수신기 전원을 켜고 '주변 장치 찾기'를 누르세요</p></div>
+      <div class="form2">
+        <label>Wi-Fi 이름<input id="bleSsid" maxlength="32" autocomplete="off"></label>
+        <label>Wi-Fi 비밀번호<input id="blePass" type="password" maxlength="64" autocomplete="new-password"></label>
+      </div>
+      <button class="btn" id="bleGo">Wi-Fi 설정 보내기</button>
+      <div id="bleItems"></div>
+      <div class="warn" id="bleMsg"></div>
+    </div>
   </section>
 
   <!-- 모델 학습 -->
@@ -781,7 +807,47 @@ $("devDetail").onclick = e => {
   if (b.dataset.act === "pick") { $("addRx").value = devSel; $("addName").focus(); }
 };
 
+// ---------- receivers' Wi-Fi over Bluetooth ----------
+let bleKey = null, bleSsidSet = false;
+const bleCall = async (path, body) => {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  const res = await r.json().catch(() => ({}));
+  $("bleMsg").textContent = r.ok ? "" : res.error || `오류 ${r.status}`;
+  poll();
+};
+$("bleScan").onclick = () => bleCall("/api/ble/scan");
+$("bleGo").onclick = () => {
+  const addresses = [...document.querySelectorAll("#bleFound input:checked")].map(x => x.value);
+  const body = { addresses, ssid: $("bleSsid").value, password: $("blePass").value };
+  $("blePass").value = "";  // the password is not kept on the page
+  bleCall("/api/ble/setup", body);
+};
+function renderBle(b) {
+  if (!b) { $("bleCard").hidden = true; return; }
+  if (!bleSsidSet && b.ssid) { $("bleSsid").value = b.ssid; bleSsidSet = true; }  // the Wi-Fi this computer is on
+  $("bleScan").disabled = b.scanning || b.running;
+  $("bleScan").textContent = b.scanning ? "찾는 중…" : "주변 장치 찾기";
+  $("bleGo").disabled = b.running || !b.found.length;
+  $("bleGo").textContent = b.running ? "설정 중…" : "Wi-Fi 설정 보내기";
+  const key = b.found.map(x => x.address).join(",") + "|" + b.scanning;
+  if (key !== bleKey) {  // rebuild only when it changes: keep the checkboxes
+    bleKey = key;
+    $("bleFound").innerHTML = b.found.length ? '<div class="blelist">' + b.found.map(x =>
+      `<label><input type="checkbox" value="${esc(x.address)}" checked> <b>${esc(x.name)}</b>` +
+      `<span>rx${x.rx_id ?? "?"} · 신호 ${x.rssi} dBm</span></label>`).join("") + "</div>"
+      : `<p class="empty-note">${b.scanning ? "찾는 중…" : "찾은 장치가 없습니다. 수신기 전원을 켜고 20초 뒤 다시 찾으세요"}</p>`;
+  }
+  if (b.error) $("bleMsg").textContent = b.error;
+  $("bleItems").innerHTML = b.items.map(it => {
+    const at = b.steps.indexOf(it.step), r = it.result;
+    const steps = b.steps.map((s, k) => `<li class="${r ? (r.ok || k < at ? "done" : k === at ? "fail" : "") : k < at ? "done" : k === at ? "now" : ""}">${s}</li>`).join("");
+    const msg = r ? (r.ok ? '<span class="okmsg">연결됨 · 곧 장치 표에 나타납니다</span>' : `<span class="warn">${esc(r.error)}</span>`) : "";
+    return `<div class="bleitem"><b>${esc(it.name)}</b><ol class="usbsteps">${steps}</ol>${msg}</div>`;
+  }).join("");
+}
+
 function renderDevices(d) {
+  renderBle(d.ble);
   const devs = d.devices || [];
   if (devSel == null || !devs.some(x => x.rx_id === devSel)) devSel = devs[0]?.rx_id ?? null;
   $("devBody").innerHTML = devs.length ? devs.map(x => {
@@ -1392,7 +1458,7 @@ function render(d) {
   if (tab === "signal") renderSignalStats(d);
   if (tab === "alerts") renderEvents(d);
   if (tab === "notify") renderNotify(d);
-  calibrating = (d.devices || []).some(x => x.status === "calibrating");
+  calibrating = (d.devices || []).some(x => x.status === "calibrating") || !!(d.ble?.scanning || d.ble?.running);
   if (tab === "devices") renderDevices(d);
   if (tab === "model") renderModel(d);
   renderCollect(d);  // also tracks `collecting` for the poll rate and keys

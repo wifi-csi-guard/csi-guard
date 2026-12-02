@@ -10,7 +10,8 @@ dev = ["pytest"]
 ml = ["scikit-learn"]
 camera = ["mediapipe", "opencv-python-headless"]  # pi/experiments/camera_baseline  # pi/models/feature (SVM)
 deep = ["torch"]  # CPU build: pip install torch --index-url https://download.pytorch.org/whl/cpu
-tools = ["pyserial", "matplotlib"]  # firmware/tools (serial CSI viewer)
+tools = ["pyserial", "matplotlib"]
+ble = ["bleak", "cryptography"]  # dashboard: receivers' Wi-Fi setup over Bluetooth  # firmware/tools (serial CSI viewer)
 
 [build-system]
 requires = ["setuptools>=68"]
