@@ -16,6 +16,8 @@ POST /api/collect/stop    save the session (same files as `python -m pi.collect.
 POST /api/devices/add       {rx_id, name, room} -> register a receiver and start its empty-room calibration
 POST /api/devices/calibrate {rx_id | null} -> calibrate one receiver, or all registered ones
 POST /api/devices/remove    {rx_id}
+POST /api/learn             retrain now on every session + guardian feedback (pi.models.feature.learn)
+POST /api/learn/auto        {on: bool} retrain automatically after each saved session / guardian answer
 """
 from __future__ import annotations
 
@@ -74,6 +76,8 @@ def make_handler(state: DashboardState, collect: CollectController | None = None
                 snap = state.snapshot()
                 if collect:
                     snap["collect"] = collect.snapshot()
+                if state.learner:
+                    snap["learn"] = state.learner.snapshot()
                 self._json(200, snap)
             elif path == "/api/notify":
                 self._json(200, notifier.info() if notifier else {"topic": None})
@@ -103,6 +107,8 @@ def make_handler(state: DashboardState, collect: CollectController | None = None
                     self._json(400, {"error": "action: confirmed | false_alarm | null"})
                     return
                 state.acknowledge(action, body.get("id"))
+                if action and state.learner:  # each guardian answer is a labeled example of this home
+                    state.learner.trigger("보호자 피드백")
                 self._send(200, b"{}", "application/json")
             elif notifier and path in ("/api/notify", "/api/notify/test"):
                 try:
@@ -131,6 +137,17 @@ def make_handler(state: DashboardState, collect: CollectController | None = None
                     self._json(200, {})
                 except (CollectError, DeviceError) as e:
                     self._json(getattr(e, "status", 400), {"error": str(e)})
+            elif state.learner and path in ("/api/learn", "/api/learn/auto"):
+                try:
+                    body = self._body()
+                except CollectError as e:
+                    self._json(e.status, {"error": str(e)})
+                    return
+                if path == "/api/learn":
+                    state.learner.trigger("수동 학습", manual=True)
+                else:
+                    state.learner.auto = bool(body.get("on"))
+                self._json(200, state.learner.snapshot())
             elif collect and path.startswith("/api/collect/"):
                 try:
                     if path == "/api/collect/start":
@@ -139,7 +156,10 @@ def make_handler(state: DashboardState, collect: CollectController | None = None
                         collect.set_label(self._body().get("label"))
                         self._json(200, {})
                     elif path == "/api/collect/stop":
-                        self._json(200, collect.stop())
+                        saved = collect.stop()
+                        if state.learner:  # more data -> retrain (deployed only if it still meets the targets)
+                            state.learner.trigger(f"새 세션 {saved.get('session', '')}")
+                        self._json(200, saved)
                     else:
                         self._send(404, b"not found", "text/plain")
                 except CollectError as e:
@@ -217,6 +237,14 @@ def main() -> None:
     # device settings: names, empty-room calibration (seeds the fall detector's baseline), presence
     state.devices = Devices(on_event=lambda text: state.add_event(text, kind="device"),
                             on_calibrated=fall_events.set_baseline if fall_events else None)
+    if fall_events:  # learning loop: new sessions and guardian answers retrain the fall model
+        from pi.models.feature.learn import Learner
+
+        def use_model(model):
+            fall_events.model = model  # hot swap: the detector reads it on its next decision
+
+        state.learner = Learner(args.sessions_root, on_model=use_model,
+                                on_event=lambda text: state.add_event(text, kind="learn"))
     if args.model is None and not fall_events:
         args.model = "data/models/cnn_wifall.pt"
     print(f"states: {args.model or 'fall / everyday only'}, falls: {args.fall_model if fall_events else 'window model'}",

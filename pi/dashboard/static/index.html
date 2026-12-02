@@ -152,6 +152,21 @@
   .devbtns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
   .btn.danger { background: transparent; color: var(--fall); border: 1px solid var(--fall); }
 
+  /* KPI cards (model page, live page) */
+  .kpis { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px;
+         box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 2px 8px rgba(15, 23, 42, .04); display: grid; gap: 4px; }
+  .kpi small { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+  .kpi b { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .kpi span { font-size: 12.5px; color: var(--muted); }
+  .kpi.good b { color: var(--ok); }
+  .kpi.bad b { color: var(--fall); }
+  #mCurve { width: 100%; height: auto; display: block; }
+  .steps { margin: 0 0 14px; padding-left: 20px; display: grid; gap: 10px; font-size: 14px; }
+  .steps b { display: block; }
+  .steps span { color: var(--muted); font-size: 13px; }
+  .switch { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+
   /* collect tab */
   .check { list-style: none; padding: 0; margin: 0; font-size: 14px; }
   .check li { padding: 4px 0; }
@@ -345,6 +360,7 @@
     <a href="#notify" data-tab="notify" id="nNotify"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><b>알림 설정</b><i id="nNotifyDot"></i></a>
     <a href="#signal" data-tab="signal" id="nSignal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><path d="M12 20h.01"/></svg><b>신호 점검</b><i id="nSignalDot"></i></a>
     <a href="#collect" data-tab="collect" id="nCollect"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg><b>데이터 수집</b><i id="nCollectDot"></i></a>
+    <a href="#model" data-tab="model" id="nModel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-7"/><path d="M16 7h4v4"/></svg><b>모델 학습</b><i id="nModelDot"></i></a>
   </nav>
   <dl class="fallbox"><dt>낙상 상태</dt><dd id="fbState">대기</dd><dt>마지막 낙상</dt><dd id="fbLast">-</dd></dl>
 </aside>
@@ -361,6 +377,7 @@
 
   <!-- ① 상태: 보호자 · 시연 -->
   <section class="tab" id="tab-status">
+    <div class="kpis" id="sKpis"></div>
     <div class="card" id="hero">
       <svg id="figure" viewBox="0 0 160 160" aria-label="판정된 자세"></svg>
       <div>
@@ -397,6 +414,7 @@
 
   <!-- 낙상 이력 -->
   <section class="tab" id="tab-alerts" hidden>
+    <div class="kpis" id="aKpis"></div>
     <div class="card">
       <h2>낙상 감지 기록 · 보호자 조치</h2>
       <table class="tbl"><thead><tr><th>번호</th><th>시각</th><th>신뢰도</th><th>보호자 조치</th></tr></thead>
@@ -453,6 +471,37 @@
         </div>
       </div>
       <div class="card" id="devDetail"><p class="empty-note">장치를 고르세요</p></div>
+    </div>
+  </section>
+
+  <!-- 모델 학습 -->
+  <section class="tab" id="tab-model" hidden>
+    <div class="kpis" id="mKpis"></div>
+    <div class="devgrid">
+      <div class="card">
+        <div class="cardhead"><h2>학습 곡선 · 학습 데이터가 늘수록</h2>
+          <div class="legend" style="margin:0"><span><span class="dot" style="background:var(--accent)"></span>낙상 탐지율</span>
+          <span><span class="dot" style="background:var(--fall)"></span>오탐률</span></div></div>
+        <svg id="mCurve" viewBox="0 0 640 260" role="img" aria-label="학습 곡선"></svg>
+        <p class="empty-note" id="mCurveNote"></p>
+      </div>
+      <div class="card">
+        <h2>학습 방식</h2>
+        <ol class="steps">
+          <li><b>데이터가 들어오면</b><span>새 수집 세션 저장 · 보호자의 응급 확인 / 오탐지 답변</span></li>
+          <li><b>다시 학습</b><span>모든 세션 + 보호자 피드백으로 사건 단위 낙상 모델 학습</span></li>
+          <li><b>검증</b><span>모델이 본 적 없는 세션으로 시험 (세션 단위 교차검증)</span></li>
+          <li><b>교체</b><span>탐지 80% 이상 · 오탐 20% 이하일 때만 실시간 모델 교체, 아니면 기존 유지</span></li>
+        </ol>
+        <div class="row"><button class="btn" id="learnNow">지금 학습</button>
+          <label class="switch"><input type="checkbox" id="learnAuto"> 데이터가 들어오면 자동 학습</label></div>
+        <div class="empty-note" id="learnStatus"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>모델 버전 기록</h2>
+      <div class="scroll"><table class="tbl"><thead><tr><th>버전</th><th>학습 시각</th><th>세션</th><th>사건 (낙상)</th>
+        <th>피드백</th><th>탐지율</th><th>오탐률</th><th>결과</th></tr></thead><tbody id="mHist"></tbody></table></div>
     </div>
   </section>
 
@@ -563,7 +612,7 @@ let last = null;  // latest /api/state
 
 // ---------- tabs ----------
 const TABS = { status: "실시간 관제", alerts: "낙상 이력", events: "이벤트 로그", devices: "장치 설정 · 가정 내 장치",
-               notify: "알림 설정", signal: "신호 점검", collect: "데이터 수집" };
+               notify: "알림 설정", signal: "신호 점검", collect: "데이터 수집", model: "모델 학습" };
 let tab = "status";
 function applyTab() {
   tab = location.hash.slice(1) in TABS ? location.hash.slice(1) : "status";
@@ -632,6 +681,29 @@ $("ntfySave").onclick = () => notifyCall("/api/notify", { topic: $("ntfyTopic").
 $("ntfyNew").onclick = () => notifyCall("/api/notify", { new: true, dashboard_url: location.origin });
 $("ntfyTest").onclick = () => notifyCall("/api/notify/test", {});
 notifyCall("/api/notify");
+
+const kpi = (label, value, sub, tone) => `<div class="kpi ${tone || ""}"><small>${label}</small><b>${value}</b><span>${sub}</span></div>`;
+function renderKpis(d) {
+  const on = d.receivers.filter(r => r.connected).length, pr = d.presence?.state || "waiting";
+  const recs = d.detections || [], today = new Date().toLocaleDateString("sv-SE");
+  const nToday = recs.filter(r => (r.wall || "").startsWith(today)).length, lh = d.learn?.history?.at(-1);
+  $("sKpis").innerHTML =
+    kpi("현재 상태", d.state === "fall" ? "낙상" : d.state ? "일상" : "신호 없음", d.state ? `${fmtDur(d.since || 0)}째` : "수신기를 확인하세요",
+        d.state === "fall" ? "bad" : d.state ? "good" : "") +
+    kpi("재실", PRES[pr][0], d.presence?.since_motion_s != null ? `마지막 움직임 ${fmtDur(d.presence.since_motion_s)} 전` : "장치 설정에서 캘리브레이션") +
+    kpi("수신기", `${on}/3`, on ? `최저 ${Math.round(Math.min(...d.receivers.filter(r => r.connected).map(r => r.rate)))}/s` : "연결 없음",
+        on >= 3 ? "good" : "bad") +
+    kpi("오늘 낙상 알림", `${nToday}건`, recs.some(r => !r.action) ? `미처리 ${recs.filter(r => !r.action).length}건` : "모두 처리",
+        recs.some(r => !r.action) ? "bad" : "") +
+    (dep => kpi("실시간 모델", dep ? `탐지 ${pct(dep.cv.recall)}` : "초기 모델",
+      dep ? `오탐 ${pct(dep.cv.false_alarm)} · 세션 ${dep.sessions.length}개로 학습`
+          : lh ? `최근 재학습 탐지 ${pct(lh.cv.recall)} · 목표 미달로 미교체` : "S108로 학습"))
+    ([...(d.learn?.history || [])].reverse().find(h => h.deployed));
+  const n = k => recs.filter(r => r.action === k).length;
+  $("aKpis").innerHTML = kpi("전체 알림", `${recs.length}건`, "이번 실행 중") +
+    kpi("미처리", `${n(null) + n(undefined)}건`, "보호자 확인 필요", n(null) + n(undefined) ? "bad" : "") +
+    kpi("응급 확인", `${n("confirmed")}건`, "실제 낙상") + kpi("오탐지", `${n("false_alarm")}건`, "재학습에 반영");
+}
 
 function renderStatus(d) {
   setFigure(d.state);
@@ -781,6 +853,58 @@ function renderDevices(d) {
     <div class="devbtns"><button class="btn small" data-act="cal">${c ? "다시 측정" : "캘리브레이션 시작"}</button>
     <button class="btn small danger" data-act="remove">장치 삭제</button></div></div>`;
   box.innerHTML = head + tiles + cal;
+}
+
+// ---------- model learning ----------
+const pct = v => v == null ? "-" : Math.round(v * 100) + "%";
+$("learnNow").onclick = () => fetch("/api/learn", { method: "POST", body: "{}" }).then(poll);
+$("learnAuto").onchange = e => fetch("/api/learn/auto", { method: "POST", body: JSON.stringify({ on: e.target.checked }) }).then(poll);
+let curveKey = null;
+function drawCurve(rec) {
+  const svg = $("mCurve"), pts = rec?.curve || [], key = rec ? rec.version : "";
+  if (key === curveKey) return;  // redraw only for a new version
+  curveKey = key;
+  if (pts.length < 2) { svg.innerHTML = ""; $("mCurveNote").textContent = "곡선을 그리려면 낙상이 있는 세션이 더 필요합니다"; return; }
+  const W = 640, H = 260, L = 44, R = 16, T = 14, B = 46, n = pts.at(-1).train_units, m = pts[0].train_units;
+  const X = k => L + (k - m) / Math.max(n - m, 1) * (W - L - R), Y = v => T + (1 - v) * (H - T - B);
+  let g = "";
+  for (const v of [0, .25, .5, .75, 1]) g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/>` +
+    `<text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${v * 100}%</text>`;
+  for (const p of pts) g += `<text x="${X(p.train_units)}" y="${H - 26}" text-anchor="middle" font-size="11" fill="var(--muted)">${p.train_units}</text>`;
+  const t = rec.targets;
+  g += `<line x1="${L}" x2="${W - R}" y1="${Y(t.recall)}" y2="${Y(t.recall)}" stroke="var(--accent)" stroke-dasharray="4 4" opacity=".5"/>` +
+       `<line x1="${L}" x2="${W - R}" y1="${Y(t.false_alarm)}" y2="${Y(t.false_alarm)}" stroke="var(--fall)" stroke-dasharray="4 4" opacity=".5"/>`;
+  const line = (k, c) => {
+    const d = pts.filter(p => p[k] != null).map(p => `${X(p.train_units)},${Y(p[k])}`);
+    return `<polyline points="${d.join(" ")}" fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round"/>` +
+      d.map(xy => `<circle cx="${xy.split(",")[0]}" cy="${xy.split(",")[1]}" r="3.5" fill="#fff" stroke="${c}" stroke-width="2"/>`).join("");
+  };
+  svg.innerHTML = g + line("recall", "var(--accent)") + line("false_alarm", "var(--fall)") +
+    `<text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle" font-size="11" fill="var(--muted)">학습에 쓴 ${rec.unit === "session" ? "세션" : "라운드"} 수</text>`;
+  const a = pts[0], b = pts.at(-1);
+  $("mCurveNote").textContent = `${rec.unit === "session" ? "세션" : "라운드"} ${a.train_units}개로 학습하면 탐지 ${pct(a.recall)}, ` +
+    `${b.train_units}개로 학습하면 탐지 ${pct(b.recall)} (오탐 ${pct(a.false_alarm)} → ${pct(b.false_alarm)}) · 점선은 목표`;
+}
+function renderModel(d) {
+  const L = d.learn;
+  if (!L) { $("mKpis").innerHTML = '<div class="card empty-note">낙상 모델이 없어 학습 기능이 꺼져 있습니다</div>'; return; }
+  const hist = L.history || [], rec = hist.at(-1), dep = [...hist].reverse().find(h => h.deployed);
+  $("learnAuto").checked = L.auto;
+  $("learnNow").disabled = L.running;
+  $("learnNow").textContent = L.running ? "학습 중…" : "지금 학습";
+  $("learnStatus").textContent = L.running ? `학습 중 · ${L.reason}` : L.error ? `실패: ${L.error}`
+    : rec ? `마지막 학습 ${rec.at} (${rec.seconds}초) · ${rec.deployed ? "새 모델 배포" : "목표 미달 · 기존 모델 유지"}` : "아직 학습 기록이 없습니다";
+  $("mKpis").innerHTML = !rec ? kpi("학습 기록", "없음", "'지금 학습'을 누르세요") :
+    kpi("실시간 모델", dep ? dep.version.slice(4, 13).replace("-", " ") : "초기 모델", dep ? `${dep.at.slice(5, 16)} 배포` : "S108로 학습한 모델") +
+    kpi("학습 데이터", `${rec.sessions.length}세션`, `사건 ${rec.events} · 낙상 ${rec.falls} · 피드백 ${rec.feedback}`) +
+    kpi("낙상 탐지율", pct(rec.cv.recall), `목표 ${pct(rec.targets.recall)} 이상`, rec.cv.recall >= rec.targets.recall ? "good" : "bad") +
+    kpi("오탐률", pct(rec.cv.false_alarm), `목표 ${pct(rec.targets.false_alarm)} 이하`, rec.cv.false_alarm <= rec.targets.false_alarm ? "good" : "bad");
+  drawCurve(rec);
+  $("mHist").innerHTML = hist.length ? [...hist].reverse().map(h => `<tr><td>${esc(h.version)}</td><td>${esc(h.at.slice(5, 16))}</td>` +
+    `<td class="num">${h.sessions.length}</td><td class="num">${h.events} (${h.falls})</td><td class="num">${h.feedback}</td>` +
+    `<td class="num">${pct(h.cv.recall)}</td><td class="num">${pct(h.cv.false_alarm)}</td>` +
+    `<td><span class="st" style="--c:${h.deployed ? "var(--ok)" : "var(--muted)"}">${h.deployed ? "배포" : h.passed ? "평가만" : "기존 유지"}</span></td></tr>`).join("")
+    : '<tr><td colspan="8" class="empty-note">기록 없음</td></tr>';
 }
 
 // ---------- signal tab ----------
@@ -1182,6 +1306,9 @@ function renderNav(d) {
   const on = d.receivers.filter(r => r.connected).length;
   nav("Signal", `수신기 ${on}/3` + (on ? ` · ${Math.round(Math.min(...d.receivers.filter(r => r.connected).map(r => r.rate)))}/s` : ""),
       on >= 3 ? "var(--ok)" : "var(--down)", on < 3);
+  const lh = d.learn?.history?.at(-1);
+  nav("Model", d.learn?.running ? "학습 중" : lh ? `탐지 ${pct(lh.cv.recall)} · 오탐 ${pct(lh.cv.false_alarm)}` : "학습 기록 없음",
+      "var(--accent)", !!d.learn?.error);
   const c = d.collect;
   nav("Collect", !c ? "사용 안 함" : c.recording ? `기록 중 · ${c.session} · ${fmtT(c.elapsed_s)}` : "대기",
       c?.recording ? "var(--fall)" : "var(--unknown)");
@@ -1201,10 +1328,12 @@ function render(d) {
   renderNav(d);
   renderAlert(d);
   if (tab === "status") renderStatus(d);
+  if (tab === "status" || tab === "alerts") renderKpis(d);
   if (tab === "signal") renderSignalStats(d);
   if (tab === "events") renderEvents(d);
   calibrating = (d.devices || []).some(x => x.status === "calibrating");
   if (tab === "devices") renderDevices(d);
+  if (tab === "model") renderModel(d);
   renderCollect(d);  // also tracks `collecting` for the poll rate and keys
 }
 let busy = false;

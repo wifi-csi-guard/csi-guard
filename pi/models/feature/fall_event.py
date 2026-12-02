@@ -175,6 +175,7 @@ class LiveFallEvents:
         self._quiet: dict[int, deque] = {}
         self._memory = quiet_memory
         self.judged = self.waiting = 0  # events judged / calls before the baseline was ready
+        self.last_x: np.ndarray | None = None
 
     def set_baseline(self, rx: int, level: float) -> None:
         """Empty-room calibration (dashboard device settings): the quiet memory starts from the measured
@@ -209,9 +210,11 @@ class LiveFallEvents:
                 continue
             self.done_until = b
             self.judged += 1
-            p = float(self.model.proba(event_features(grid, series, base, a, b))[0])
+            x = event_features(grid, series, base, a, b)
+            p = float(self.model.proba(x)[0])
             if p >= self.model.threshold:
                 found = (a, b, p)
+                self.last_x = x  # the alert's features: with the guardian's answer they become training data
         return found
 
 

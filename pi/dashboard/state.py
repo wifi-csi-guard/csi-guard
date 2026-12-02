@@ -11,6 +11,8 @@ import time
 from collections import deque
 from typing import Callable
 
+import numpy as np
+
 from pi.config import DEFAULT_DASHBOARD, DashboardConfig
 from pi.detector.live import Decision
 
@@ -70,6 +72,7 @@ class DashboardState:
         self._records: deque[dict] = deque(maxlen=50)
         self.devices = None  # pi.dashboard.devices.Devices: registration, calibration, presence
         self.fall_events = None  # LiveFallEvents, for its counters on the device screen
+        self.learner = None  # pi.models.feature.learn.Learner
 
     # --- inputs (detector thread) ---
     def attach(self, core) -> None:
@@ -93,6 +96,9 @@ class DashboardState:
                 self._event("state", f"상태: {d.state or '알 수 없음'}", state=d.state)
                 alert = self.alerts.on_state(d.state, d.t, d.probs.get("fall_event"))
                 if alert:
+                    x = getattr(self.fall_events, "last_x", None)  # saved with the guardian's answer -> training data
+                    if x is not None:
+                        alert["x"] = [None if not np.isfinite(v) else round(float(v), 5) for v in x]
                     self._event("alert", alert["text"] + ("" if alert["notified"] else " (휴대폰 알림 실패)"))
                     self._records.append(alert)
             self._update_rates(d.t)
@@ -145,9 +151,10 @@ class DashboardState:
                 "receivers": self._receivers(d, now),
                 "history": list(self._history),
                 "events": list(self._events)[::-1],
-                "alert": dict(self.alerts.active, t=round(self._rel(self.alerts.active["t"]), 1))
-                if self.alerts.active else None,
-                "detections": [dict(r, t=round(self._rel(r["t"]), 1)) for r in reversed(self._records)],
+                "alert": {k: v for k, v in self.alerts.active.items() if k != "x"}
+                | {"t": round(self._rel(self.alerts.active["t"]), 1)} if self.alerts.active else None,
+                "detections": [{k: v for k, v in r.items() if k != "x"} | {"t": round(self._rel(r["t"]), 1)}
+                               for r in reversed(self._records)],
             }
 
     # --- helpers (lock held) ---
@@ -161,7 +168,8 @@ class DashboardState:
             p = Path(self.records_path)
             p.parent.mkdir(parents=True, exist_ok=True)
             with open(p, "a", encoding="utf-8") as f:
-                f.write(json.dumps({k: record[k] for k in ("id", "wall", "confidence", "action")}, ensure_ascii=False) + "\n")
+                keys = ("id", "wall", "confidence", "action", "x")  # x: the event's features (pi.models.feature.learn)
+                f.write(json.dumps({k: record[k] for k in keys if k in record}, ensure_ascii=False) + "\n")
 
     def _event(self, kind: str, text: str, **extra) -> None:
         self._events.append({"t": round(self._rel(self.clock()), 1), "kind": kind, "text": text, **extra})
