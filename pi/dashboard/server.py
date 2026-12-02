@@ -6,6 +6,7 @@ Then open http://<pi or pc ip>:8000 on any device on the same network.
 
 GET  /                    the page (static/index.html)
 GET  /api/state           current snapshot as JSON (the page polls this every second)
+GET  /api/guide           docs/SETUP.md (the 설치 가이드 screen renders it)
 GET  /api/csi             recent amplitude per receiver, downsampled (?seconds=2..30, ?img=0 for motion only)
 POST /api/ack             {action: "confirmed" | "false_alarm" | null, id?} guardian's answer to a fall alert
 GET  /api/notify          guardian phone alert settings (ntfy topic)
@@ -39,6 +40,7 @@ from pi.dashboard.state import DashboardState
 from pi.detector import live
 
 STATIC = Path(__file__).parent / "static"
+GUIDE = Path(__file__).resolve().parents[2] / "docs" / "SETUP.md"  # the 설치 가이드 screen shows this file
 MAX_BODY = 16 * 1024
 
 
@@ -79,6 +81,9 @@ def make_handler(state: DashboardState, collect: CollectController | None = None
                 if state.learner:
                     snap["learn"] = state.learner.snapshot()
                 self._json(200, snap)
+            elif path == "/api/guide":
+                self._send(200, GUIDE.read_bytes() if GUIDE.exists() else "# 가이드 없음".encode(),
+                           "text/markdown; charset=utf-8")
             elif path == "/api/notify":
                 self._json(200, notifier.info() if notifier else {"topic": None})
             elif path == "/api/csi":

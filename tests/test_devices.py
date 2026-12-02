@@ -104,5 +104,7 @@ def test_device_endpoints(tmp_path):
         assert post("/api/devices/calibrate", {"rx_id": None}) == 200
         assert post("/api/devices/remove", {"rx_id": 1}) == 200
         assert post("/api/devices/remove", {"rx_id": 1}) == 400
+        guide = urllib.request.urlopen(base + "/api/guide").read().decode("utf-8")
+        assert guide.startswith("# WiFi Care 설치 가이드")  # docs/SETUP.md, shown on the 설치 가이드 screen
     finally:
         httpd.shutdown()

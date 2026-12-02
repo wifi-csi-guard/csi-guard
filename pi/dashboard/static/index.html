@@ -186,6 +186,23 @@
   .notif .napp { font-weight: 700; color: #317f6f; }
   .notif p { margin: 3px 0 0; color: #334155; }
 
+  /* installation guide */
+  .guide { max-width: 900px; padding: 28px 34px; line-height: 1.75; font-size: 15px; }
+  .card.guide h2 { font-size: 21px; font-weight: 800; color: var(--text); margin: 34px 0 12px; padding-top: 18px; border-top: 1px solid var(--line); }
+  .card.guide h2:first-of-type { border-top: 0; padding-top: 0; margin-top: 18px; }
+  .guide h3 { font-size: 16.5px; margin: 26px 0 8px; }
+  .guide p { margin: 8px 0; }
+  .guide ol, .guide ul { padding-left: 22px; margin: 8px 0; }
+  .guide li { margin: 4px 0; }
+  .guide li > p { margin: 2px 0; }
+  .guide code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; background: #f1f5f9; padding: 1px 6px; border-radius: 6px; }
+  .guide pre { background: #0f172a; color: #e2e8f0; border-radius: 12px; padding: 14px 16px; overflow-x: auto; margin: 10px 0; }
+  .guide pre code { background: none; padding: 0; color: inherit; font-size: 13px; line-height: 1.6; }
+  .guide .scroll { margin: 10px 0; }
+  .guide a.anchor { color: var(--accent); text-decoration: none; font-weight: 600; }
+  .guide a.anchor:hover { text-decoration: underline; }
+  @media (max-width: 760px) { .guide { padding: 18px 16px; } }
+
   /* collect tab */
   .check { list-style: none; padding: 0; margin: 0; font-size: 14px; }
   .check li { padding: 4px 0; }
@@ -378,6 +395,7 @@
     <a href="#signal" data-tab="signal" id="nSignal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><path d="M12 20h.01"/></svg><b>신호 점검</b><i id="nSignalDot"></i></a>
     <a href="#collect" data-tab="collect" id="nCollect"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg><b>데이터 수집</b><i id="nCollectDot"></i></a>
     <a href="#model" data-tab="model" id="nModel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-7"/><path d="M16 7h4v4"/></svg><b>모델 학습</b><i id="nModelDot"></i></a>
+    <a href="#guide" data-tab="guide" id="nGuide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><b>설치 가이드</b><i id="nGuideDot"></i></a>
   </nav>
 </aside>
 <main>
@@ -534,6 +552,11 @@
     </div>
   </section>
 
+  <!-- 설치 가이드 (docs/SETUP.md) -->
+  <section class="tab" id="tab-guide" hidden>
+    <div class="card guide" id="guideBody"><p class="empty-note">불러오는 중…</p></div>
+  </section>
+
   <!-- ③ 수집 -->
   <section class="tab" id="tab-collect" hidden>
     <div class="kpis" id="cKpis"></div>
@@ -642,13 +665,14 @@ let last = null;  // latest /api/state
 
 // ---------- tabs ----------
 const TABS = { status: "실시간 관제", alerts: "기록", devices: "장치 설정 · 가정 내 장치",
-               notify: "알림 설정", signal: "신호 점검", collect: "데이터 수집", model: "모델 학습" };
+               notify: "알림 설정", signal: "신호 점검", collect: "데이터 수집", model: "모델 학습", guide: "설치 가이드" };
 let tab = "status";
 function applyTab() {
   tab = location.hash.slice(1) in TABS ? location.hash.slice(1) : "status";
   for (const t in TABS) $("tab-" + t).hidden = t !== tab;
   for (const a of document.querySelectorAll("nav a")) a.classList.toggle("on", a.dataset.tab === tab);
   $("pageTitle").textContent = TABS[tab];
+  if (tab === "guide") loadGuide();
   if (last) render(last);
   pollCsi();
 }
@@ -933,6 +957,74 @@ function renderModel(d) {
     `<td><span class="st" style="--c:${h.deployed ? "var(--ok)" : "var(--muted)"}">${h.deployed ? "배포" : h.passed ? "평가만" : "기존 유지"}</span></td></tr>`).join("")
     : '<tr><td colspan="8" class="empty-note">기록 없음</td></tr>';
 }
+
+// ---------- installation guide: docs/SETUP.md rendered here (only the Markdown it uses) ----------
+const slug = t => t.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s/g, "-");  // GitHub-style ids
+function mdInline(t) {
+  return esc(t).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+    .replace(/\[([^\]]+)\]\((#[^)]+)\)/g, '<a href="$2" class="anchor">$1</a>')
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1");  // links to other repo files: text only
+}
+function mdToHtml(md) {
+  const L = md.replace(/\r/g, "").split("\n"), out = [], LI = /^(\s*)(\d+\.|-) (.*)$/;
+  const indent = l => l.match(/^\s*/)[0].length;
+  for (let i = 0; i < L.length;) {
+    const line = L[i];
+    if (!line.trim()) { i++; continue; }
+    if (line.trim().startsWith("```")) {
+      const code = []; i++;
+      while (i < L.length && !L[i].trim().startsWith("```")) code.push(L[i++]);
+      i++; out.push(`<pre><code>${esc(code.join("\n"))}</code></pre>`); continue;
+    }
+    const h = line.match(/^(#{1,3}) (.*)$/);
+    if (h) { out.push(`<h${h[1].length} id="${esc(slug(h[2]))}">${mdInline(h[2])}</h${h[1].length}>`); i++; continue; }
+    if (line.startsWith("|")) {
+      const rows = [];
+      while (i < L.length && L[i].startsWith("|")) rows.push(L[i++]);
+      const cells = r => r.replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map(c => mdInline(c.trim().replace(/\\\|/g, "|")));
+      out.push(`<div class="scroll"><table class="tbl"><thead><tr>${cells(rows[0]).map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>` +
+        rows.slice(2).map(r => `<tr>${cells(r).map(c => `<td>${c}</td>`).join("")}</tr>`).join("") + "</tbody></table></div>");
+      continue;
+    }
+    const m = line.match(LI);
+    if (m) {
+      const base = m[1].length, ordered = /\d/.test(m[2]), items = [];
+      while (i < L.length) {
+        const k = L[i].match(LI);
+        if (k && k[1].length === base) { items.push([k[3]]); i++; continue; }
+        if (!L[i].trim()) {
+          let j = i; while (j < L.length && !L[j].trim()) j++;
+          if (j < L.length && indent(L[j]) > base) { items.at(-1).push(""); i++; continue; }
+          break;
+        }
+        if (indent(L[i]) > base) { items.at(-1).push(L[i].slice(Math.min(indent(L[i]), base + (ordered ? 3 : 2)))); i++; continue; }
+        break;
+      }
+      const tag = ordered ? "ol" : "ul";
+      out.push(`<${tag}>` + items.map(([first, ...rest]) =>
+        `<li>${mdInline(first)}${rest.some(x => x.trim()) ? mdToHtml(rest.join("\n")) : ""}</li>`).join("") + `</${tag}>`);
+      continue;
+    }
+    const para = [];
+    while (i < L.length && L[i].trim() && !/^(#{1,3} |\||```|\s*(\d+\.|-) )/.test(L[i])) para.push(L[i++].trim());
+    out.push(`<p>${mdInline(para.join(" "))}</p>`);
+  }
+  return out.join("");
+}
+let guideLoaded = false;
+async function loadGuide() {
+  if (guideLoaded) return;
+  try {
+    const md = await (await fetch("/api/guide", { cache: "no-store" })).text();
+    $("guideBody").innerHTML = mdToHtml(md.replace(/^# .*\n/, ""));  // the page title already says it
+    guideLoaded = true;
+  } catch (e) { $("guideBody").innerHTML = '<p class="empty-note">가이드를 불러오지 못했습니다</p>'; }
+}
+$("guideBody").onclick = e => {  // in-guide links scroll; the URL hash stays the screen name
+  const a = e.target.closest("a.anchor"); if (!a) return;
+  e.preventDefault();
+  document.getElementById(a.getAttribute("href").slice(1))?.scrollIntoView({ behavior: "smooth", block: "start" });
+};
 
 // ---------- signal tab ----------
 function renderSignalStats(d) {
