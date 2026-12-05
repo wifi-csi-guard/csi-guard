@@ -63,12 +63,12 @@ def cached_events(path: Path, cache: Path = CACHE) -> list[fe.Event]:
     if c.exists():
         with open(c, "rb") as fh:
             saved = pickle.load(fh)  # ponytail: our own cache files only
-        if saved.get("stamp") == stamp and saved.get("features") == fe.FEATURE_NAMES:
+        if saved.get("stamp") == stamp and saved.get("features") == fe.CACHE_TAG:
             return saved["events"]
     ev = fe.session_events(path)
     cache.mkdir(parents=True, exist_ok=True)
     with open(c, "wb") as fh:
-        pickle.dump({"stamp": stamp, "features": fe.FEATURE_NAMES, "events": ev}, fh)
+        pickle.dump({"stamp": stamp, "features": fe.CACHE_TAG, "events": ev}, fh)
     return ev
 
 

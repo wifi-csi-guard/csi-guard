@@ -37,11 +37,12 @@ ON_RATIO = 3.0  # event: motion above this many times the quiet baseline (empty 
 MERGE_S = 1.0  # join events separated by less than this
 MIN_EVENT_S = 0.4
 END_S = 2.5  # "how it ends" looks at the last this-many seconds of an event
-DECIDE_AFTER_S = 4.0  # decide this long after the event ends (post-fall stillness)
+DECIDE_AFTER_S = 3.0  # decide this long after the event ends (post-fall stillness); 3 s alert goal (was 4, 12-05)
 RECEIVERS = (1, 2, 3)
 PER_RX = ["end_peak", "stop", "post", "drop"]  # duration and whole-event peak hurt: walking merges into the fall event
 LOG_FEATURES = ("end_peak", "post")  # ratios to the quiet level: the model sees their log (5 GHz +2 falls, 12-05)
 FEATURE_NAMES = [f"rx{r}_{n}" for r in RECEIVERS for n in PER_RX]
+CACHE_TAG = [*FEATURE_NAMES, f"decide_after={DECIDE_AFTER_S}"]  # cached features are stale when either changes
 IMPACT_HZ = 100.0  # `drop`: how fast the shape change settles after the peak, at 10 ms (0.1 s steps blur it)
 DROP_TO = 0.3  # ... the seconds until it falls below this share of its peak. Falls ~1.5 s, lie-down / plop-sit ~3 s
 #               (S304/S305 look-alike false alarms 17/19 -> 8/19 in LOSO; subjects were told to freeze after a fall)

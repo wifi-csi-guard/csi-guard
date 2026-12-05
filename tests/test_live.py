@@ -116,3 +116,22 @@ def test_fall_or_everyday_mode_needs_no_window_model():
     assert [det.decide(now=1.5).state for _ in range(2)] == [None, "daily"]  # everyday life, confirmed twice
     d = det.decide(now=1.5)
     assert d.raw == "fall" and d.state == "fall" and d.changed and d.probs["fall_event"] == 0.95
+
+
+def test_recent_frames_use_device_times_on_the_host_clock():
+    """Host receive times jitter (UDP bursts); the 10 ms fall features need the ESP's evenly spaced times."""
+    from collections import deque
+    from types import SimpleNamespace
+
+    from pi.common.frame import CsiFrame
+    from pi.detector.live import _frames_since
+
+    rng = np.random.default_rng(0)
+    dev = 1000.0 + np.arange(200) * 0.01  # ESP clock, 100 Hz
+    host = dev - 990.0 + rng.uniform(0, 0.05, 200)  # host clock 990 s behind, receive jitter up to 50 ms
+    st = SimpleNamespace(frames=deque(CsiFrame(1, d, np.ones(4, np.complex64), -50.0, meta={"host_t": h})
+                                      for d, h in zip(dev, host)))
+    t, csi = _frames_since(st, now=host[-1], seconds=60)
+    assert len(t) == 200 and csi.shape == (200, 4)
+    assert np.allclose(np.diff(t), 0.01)  # evenly spaced, not the jittered receive times
+    assert abs(np.median(t - host)) < 0.03  # but on the host clock (labels, alerts)
