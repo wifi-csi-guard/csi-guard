@@ -1385,26 +1385,35 @@ definePlan("std", [...BASE_ROUND, ...falls(3)]);
 fallNo = 0;
 definePlan("fall", Array.from({ length: 5 }, () => [[null, 10], ...fallCycle()]).flat());  // falls only, every direction
 definePlan("daily", BASE_ROUND);  // no falls: false alarms per condition
-// block (PROTOCOL 4): 5 falls in a row, each followed by 10 s lying still (WHO: the body comes to rest),
-// then the look-alike non-falls repeated, so each event is cut and labeled the same way every time
-fallNo = 0;
-const blockFall = () => { const [now, detail] = FALL_KINDS[fallNo++ % FALL_KINDS.length];
-  return [[null, 10, "준비", "매트 옆에 서세요", "신호가 나오면 넘어집니다"], ["fall", 3, "낙상", now, detail],
+// block (PROTOCOL 4): 4 falls (one per direction, two while walking, two from standing), each followed by
+// 10 s lying still (WHO: the body comes to rest), interleaved in a fixed order with the look-alike non-falls
+// (fast / slow lie-down, plop-down sit, pick-up, squat) so falls are not tied to one part of the session
+const blockFall = (kind, walking) => { const [now, detail] = FALL_KINDS[kind];
+  return [walking ? ["moving", 5, "걷기", "매트 쪽으로 걸어가세요", "신호가 나오면 걷던 그대로 넘어집니다"]
+                  : [null, 8, "준비", "매트 옆에 서세요", "신호가 나오면 선 자리에서 넘어집니다"],
+    ["fall", 3, "낙상", now, detail],
     ["still", 10, "그대로", "넘어진 채 움직이지 마세요", "숨쉬기는 괜찮습니다 · 10초"],
     ["moving", 5, "일어나기", "일어나서 매트에서 몇 걸음 떨어지세요", ""]]; };
+const LOOK = {
+  fastLie: [["moving", 3, "빠르게 눕기", "매트에 일부러 털썩 누우세요", "넘어지는 게 아니라 스스로 빠르게 눕기"],
+    ["still", 10, "누워 있기", "누운 채로 가만히 있으세요", "숨쉬기는 괜찮습니다 · 10초"],
+    ["moving", 4, "일어나기", "일어나서 매트에서 몇 걸음 떨어지세요", ""]],
+  slowLie: [["moving", 4, "천천히 눕기", "매트에 천천히 누우세요", "넘어지지 말고 손으로 짚으며 천천히"],
+    ["still", 10, "누워 있기", "누운 채로 가만히 있으세요", "숨쉬기는 괜찮습니다 · 10초"],
+    ["moving", 4, "일어나기", "일어나서 매트에서 몇 걸음 떨어지세요", ""]],
+  sit: [["moving", 3, "털썩 앉기", "의자에 털썩 주저앉으세요", "넘어지지 말고 엉덩이부터 세게"],
+    ["still", 5, "앉아 있기", "앉은 채로 가만히 있으세요", ""], ["moving", 3, "일어서기", "일어서세요", ""]],
+  pick: [["moving", 4, "물건 줍기", "바닥의 물건을 허리 숙여 주웠다가 일어서세요", "빠르게 숙여도 괜찮습니다"],
+    ["still", 5, "서 있기", "선 채로 가만히 있으세요", ""]],
+  squat: [["moving", 3, "쪼그려 앉기", "그 자리에 쪼그려 앉으세요", ""],
+    ["still", 5, "쪼그려 있기", "쪼그린 채로 가만히 있으세요", ""], ["moving", 3, "일어서기", "일어서세요", ""]],
+};
 definePlan("block", [
   ...BASE_ROUND.slice(0, 3).map((s, i) => i === 1 ? ["empty", 60, ...s.slice(2)] : s),
   ["moving", 30, "걷기", "방 안을 자유롭게 걸어 다니세요", "매트 주변도 지나가세요"],
-  ...Array.from({ length: 5 }, blockFall).flat(),
-  ...rep([["moving", 4, "천천히 눕기", "매트에 천천히 누우세요", "넘어지지 말고 손으로 짚으며 천천히"],
-    ["still", 10, "누워 있기", "누운 채로 가만히 있으세요", "숨쉬기는 괜찮습니다"],
-    ["moving", 4, "일어나기", "일어나서 매트에서 몇 걸음 떨어지세요", ""]], 3),
-  ...rep([["moving", 3, "털썩 앉기", "의자에 털썩 주저앉으세요", "넘어지지 말고 엉덩이부터 세게"],
-    ["still", 5, "앉아 있기", "앉은 채로 가만히 있으세요", ""], ["moving", 3, "일어서기", "일어서세요", ""]], 3),
-  ...rep([["moving", 4, "물건 줍기", "바닥의 물건을 허리 숙여 주웠다가 일어서세요", "빠르게 숙여도 괜찮습니다"],
-    ["still", 5, "서 있기", "선 채로 가만히 있으세요", ""]], 3),
-  ...rep([["moving", 3, "쪼그려 앉기", "그 자리에 쪼그려 앉으세요", ""],
-    ["still", 5, "쪼그려 있기", "쪼그린 채로 가만히 있으세요", ""], ["moving", 3, "일어서기", "일어서세요", ""]], 2),
+  ...blockFall(0, true), ...LOOK.slowLie, ...blockFall(1, false), ...LOOK.fastLie, ...LOOK.sit,
+  ...blockFall(2, true), ...LOOK.pick, ...LOOK.fastLie, ...LOOK.slowLie, ...blockFall(3, false),
+  ...LOOK.sit, ...LOOK.fastLie, ...LOOK.pick, ...LOOK.squat,
   ["moving", 30, "걷기", "방 안을 자유롭게 걸어 다니세요", ""],
 ]);
 function stepGuide(items, i, inStep) {
