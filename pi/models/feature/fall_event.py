@@ -59,13 +59,16 @@ def _shape(csi: np.ndarray) -> np.ndarray:
         return a / (a.mean(axis=1, keepdims=True) + 1e-9)
 
 
-def impact_series(t: np.ndarray, csi: np.ndarray, t0: float, t1: float) -> tuple[np.ndarray, np.ndarray]:
+def impact_series(t: np.ndarray, csi: np.ndarray, t0: float, t1: float,
+                  lo: float = -np.inf, hi: float = np.inf, shape: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Raw frames -> (grid, d) at IMPACT_HZ: mean change of the CSI shape between neighbouring 10 ms steps,
-    NaN across packet gaps longer than 50 ms."""
-    a = _shape(csi)
+    NaN across packet gaps longer than 50 ms. lo/hi: compute only grid points in [lo, hi] (same grid and
+    values as the full call, which costs 4x more on the live 20 s window). shape: `_shape(csi)` if already known."""
+    a = _shape(csi) if shape is None else shape
     o = np.argsort(t)
     t, a = t[o], a[o]
     g = np.arange(max(t0, t[0]), min(t1, t[-1]), 1 / IMPACT_HZ)
+    g = g[np.searchsorted(g, lo):np.searchsorted(g, hi, side="right")]
     if len(g) < 2:
         return g[1:], np.empty(0)
     x = np.stack([np.interp(g, t, a[:, k]) for k in range(a.shape[1])], axis=1)
@@ -88,17 +91,25 @@ def drop_time(g: np.ndarray, d: np.ndarray, end: float) -> float:
     return float((below[0] if len(below) else len(s) - k) / IMPACT_HZ)
 
 
-def motion_series(t: np.ndarray, csi: np.ndarray, t0: float, t1: float) -> tuple[np.ndarray, np.ndarray]:
-    """Raw frames (time, complex CSI) -> (grid, motion) every STEP_S between t0 and t1."""
-    a = _shape(csi)
+def motion_series(t: np.ndarray, csi: np.ndarray, t0: float, t1: float,
+                  shape: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Raw frames (time, complex CSI) -> (grid, motion) every STEP_S between t0 and t1.
+    shape: `_shape(csi)` if already known."""
+    a = (_shape(csi) if shape is None else shape).astype(np.float64)
     grid = np.arange(t0, t1, STEP_S)
     lo = np.searchsorted(t, grid - SPAN_S / 2)
     hi = np.searchsorted(t, grid + SPAN_S / 2)
     m = np.full(len(grid), np.nan)
-    for k, (i, j) in enumerate(zip(lo, hi)):
-        if j - i >= 10:
-            x = a[i:j]
-            m[k] = float(np.mean(x.std(axis=0) / (x.mean(axis=0) + 1e-9)))
+    ok = hi - lo >= 10
+    if ok.any():  # per-window mean / std from running sums instead of a loop over windows
+        zero = np.zeros((1, a.shape[1]))
+        s1 = np.concatenate([zero, np.cumsum(a, axis=0)])
+        s2 = np.concatenate([zero, np.cumsum(a * a, axis=0)])
+        i, j = lo[ok], hi[ok]
+        n = (j - i)[:, None]
+        mean = (s1[j] - s1[i]) / n
+        std = np.sqrt(np.maximum((s2[j] - s2[i]) / n - mean * mean, 0.0))
+        m[ok] = np.mean(std / (mean + 1e-9), axis=1)
     return grid, m
 
 
@@ -253,10 +264,11 @@ class LiveFallEvents:
     def check(self, frames: dict[int, tuple[np.ndarray, np.ndarray]], now: float) -> tuple[float, float, float] | None:
         """frames: rx -> (host times, complex CSI). Returns (start, end, fall probability) when a fall is
         decided now, else None."""
-        series, grid = {}, None
+        series, shapes, grid = {}, {}, None
         for rx, (t, csi) in frames.items():
             if len(t) >= 50:
-                grid, series[rx] = motion_series(t, csi, now - self.HISTORY_S, now)
+                shapes[rx] = _shape(csi)  # shared by the motion and 10 ms series: a third of the work
+                grid, series[rx] = motion_series(t, csi, now - self.HISTORY_S, now, shapes[rx])
         if not series:
             return None
         base = {}
@@ -269,13 +281,15 @@ class LiveFallEvents:
         if min(len(q) for q in self._quiet.values()) < self.WARMUP_CALLS:
             self.waiting += 1
             return None
-        found, impact = None, None
+        found = None
         for a, b in find_events(grid, series, base):
             # an event cut by the moving 20 s window ends a little later each call: same event within MERGE_S
             if b <= self.done_until + MERGE_S or b + DECIDE_AFTER_S > now:
                 continue
-            if impact is None:  # only when something is judged: the 10 ms series costs more than the motion series
-                impact = {rx: impact_series(frames[rx][0], frames[rx][1], now - self.HISTORY_S, now) for rx in series}
+            # only when something is judged, and only the seconds `drop_time` looks at
+            impact = {rx: impact_series(frames[rx][0], frames[rx][1], now - self.HISTORY_S, now,
+                                        lo=b - END_S - 0.05, hi=b + DECIDE_AFTER_S + 0.05, shape=shapes[rx])
+                      for rx in series}
             self.done_until = b
             self.judged += 1
             x = event_features(grid, series, base, a, b, impact)
