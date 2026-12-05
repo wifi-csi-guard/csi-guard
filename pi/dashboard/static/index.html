@@ -1385,12 +1385,34 @@ definePlan("std", [...BASE_ROUND, ...falls(3)]);
 fallNo = 0;
 definePlan("fall", Array.from({ length: 5 }, () => [[null, 10], ...fallCycle()]).flat());  // falls only, every direction
 definePlan("daily", BASE_ROUND);  // no falls: false alarms per condition
+// block (PROTOCOL 4): 5 falls in a row, each followed by 10 s lying still (WHO: the body comes to rest),
+// then the look-alike non-falls repeated, so each event is cut and labeled the same way every time
+fallNo = 0;
+const blockFall = () => { const [now, detail] = FALL_KINDS[fallNo++ % FALL_KINDS.length];
+  return [[null, 10, "준비", "매트 옆에 서세요", "신호가 나오면 넘어집니다"], ["fall", 3, "낙상", now, detail],
+    ["still", 10, "그대로", "넘어진 채 움직이지 마세요", "숨쉬기는 괜찮습니다 · 10초"],
+    ["moving", 5, "일어나기", "일어나서 매트에서 몇 걸음 떨어지세요", ""]]; };
+definePlan("block", [
+  ...BASE_ROUND.slice(0, 3).map((s, i) => i === 1 ? ["empty", 60, ...s.slice(2)] : s),
+  ["moving", 30, "걷기", "방 안을 자유롭게 걸어 다니세요", "매트 주변도 지나가세요"],
+  ...Array.from({ length: 5 }, blockFall).flat(),
+  ...rep([["moving", 4, "천천히 눕기", "매트에 천천히 누우세요", "넘어지지 말고 손으로 짚으며 천천히"],
+    ["still", 10, "누워 있기", "누운 채로 가만히 있으세요", "숨쉬기는 괜찮습니다"],
+    ["moving", 4, "일어나기", "일어나서 매트에서 몇 걸음 떨어지세요", ""]], 3),
+  ...rep([["moving", 3, "털썩 앉기", "의자에 털썩 주저앉으세요", "넘어지지 말고 엉덩이부터 세게"],
+    ["still", 5, "앉아 있기", "앉은 채로 가만히 있으세요", ""], ["moving", 3, "일어서기", "일어서세요", ""]], 3),
+  ...rep([["moving", 4, "물건 줍기", "바닥의 물건을 허리 숙여 주웠다가 일어서세요", "빠르게 숙여도 괜찮습니다"],
+    ["still", 5, "서 있기", "선 채로 가만히 있으세요", ""]], 3),
+  ...rep([["moving", 3, "쪼그려 앉기", "그 자리에 쪼그려 앉으세요", ""],
+    ["still", 5, "쪼그려 있기", "쪼그린 채로 가만히 있으세요", ""], ["moving", 3, "일어서기", "일어서세요", ""]], 2),
+  ["moving", 30, "걷기", "방 안을 자유롭게 걸어 다니세요", ""],
+]);
 function stepGuide(items, i, inStep) {
   const t = STEP_TEXT[planText(items)]?.[i];
   return t ? { now: t[1], detail: t[2] } : guideFor(items, i, inStep);
 }
-const PLAN_CARDS = [["all", "종합"], ["daily", "일상만"], ["fall", "낙상만"], ["", "자유"]];
-let planSel = "all";
+const PLAN_CARDS = [["block", "블록"], ["all", "종합"], ["daily", "일상만"], ["fall", "낙상만"], ["", "자유"]];
+let planSel = "block";
 $("planCards").innerHTML = PLAN_CARDS.map(([v, t]) => {
   const sec = parsePlan(PLANS[v] || "").reduce((a, s) => a + s.seconds, 0);
   return `<button type="button" data-v="${v}">${t}${sec ? `<b>${fmtDur(sec)}</b>` : ""}</button>`;
