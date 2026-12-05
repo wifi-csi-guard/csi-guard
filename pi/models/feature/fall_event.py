@@ -18,6 +18,7 @@ So, like those works:
 from __future__ import annotations
 
 import argparse
+import itertools
 import pickle
 import sys
 import warnings
@@ -38,19 +39,57 @@ MIN_EVENT_S = 0.4
 END_S = 2.5  # "how it ends" looks at the last this-many seconds of an event
 DECIDE_AFTER_S = 4.0  # decide this long after the event ends (post-fall stillness)
 RECEIVERS = (1, 2, 3)
-PER_RX = ["end_peak", "stop", "post"]  # duration and whole-event peak hurt: walking merges into the fall event
+PER_RX = ["end_peak", "stop", "post", "drop"]  # duration and whole-event peak hurt: walking merges into the fall event
+LOG_FEATURES = ("end_peak", "post")  # ratios to the quiet level: the model sees their log (5 GHz +2 falls, 12-05)
 FEATURE_NAMES = [f"rx{r}_{n}" for r in RECEIVERS for n in PER_RX]
+IMPACT_HZ = 100.0  # `drop`: how fast the shape change settles after the peak, at 10 ms (0.1 s steps blur it)
+DROP_TO = 0.3  # ... the seconds until it falls below this share of its peak. Falls ~1.5 s, lie-down / plop-sit ~3 s
+#               (S304/S305 look-alike false alarms 17/19 -> 8/19 in LOSO; subjects were told to freeze after a fall)
 
 
-def motion_series(t: np.ndarray, csi: np.ndarray, t0: float, t1: float) -> tuple[np.ndarray, np.ndarray]:
-    """Raw frames (time, complex CSI) -> (grid, motion) every STEP_S between t0 and t1."""
+def _shape(csi: np.ndarray) -> np.ndarray:
+    """|CSI| of the strong subcarriers, each packet divided by its own mean (the ESP changes its gain per packet)."""
     a = np.abs(csi).astype(np.float32)
     a = a[:, np.isfinite(a).all(axis=0)]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
         strong = a.mean(axis=0) > np.percentile(a.mean(axis=0), 30)  # weak subcarriers are mostly noise
         a = a[:, strong]
-        a = a / (a.mean(axis=1, keepdims=True) + 1e-9)
+        return a / (a.mean(axis=1, keepdims=True) + 1e-9)
+
+
+def impact_series(t: np.ndarray, csi: np.ndarray, t0: float, t1: float) -> tuple[np.ndarray, np.ndarray]:
+    """Raw frames -> (grid, d) at IMPACT_HZ: mean change of the CSI shape between neighbouring 10 ms steps,
+    NaN across packet gaps longer than 50 ms."""
+    a = _shape(csi)
+    o = np.argsort(t)
+    t, a = t[o], a[o]
+    g = np.arange(max(t0, t[0]), min(t1, t[-1]), 1 / IMPACT_HZ)
+    if len(g) < 2:
+        return g[1:], np.empty(0)
+    x = np.stack([np.interp(g, t, a[:, k]) for k in range(a.shape[1])], axis=1)
+    d = np.abs(np.diff(x, axis=0)).mean(axis=1)
+    j = np.searchsorted(t, g[1:])
+    d[(t[np.minimum(j, len(t) - 1)] - t[np.maximum(j - 1, 0)]) > 0.05] = np.nan
+    return g[1:], d
+
+
+def drop_time(g: np.ndarray, d: np.ndarray, end: float) -> float:
+    """Seconds from the peak of the 0.1 s-smoothed d (within END_S before .. 0.5 s after the event end) until it
+    falls below DROP_TO x that peak, searched up to DECIDE_AFTER_S after the end. NaN with too few packets."""
+    w = (g >= end - END_S) & (g <= end + DECIDE_AFTER_S)
+    gi, di = g[w], d[w]
+    if np.isfinite(di).sum() < 3 * IMPACT_HZ:
+        return np.nan
+    s = np.convolve(np.nan_to_num(di), np.ones(10) / 10, "same")
+    k = int(np.argmax(np.where(gi <= end + 0.5, s, -1)))
+    below = np.flatnonzero(s[k:] < DROP_TO * s[k])
+    return float((below[0] if len(below) else len(s) - k) / IMPACT_HZ)
+
+
+def motion_series(t: np.ndarray, csi: np.ndarray, t0: float, t1: float) -> tuple[np.ndarray, np.ndarray]:
+    """Raw frames (time, complex CSI) -> (grid, motion) every STEP_S between t0 and t1."""
+    a = _shape(csi)
     grid = np.arange(t0, t1, STEP_S)
     lo = np.searchsorted(t, grid - SPAN_S / 2)
     hi = np.searchsorted(t, grid + SPAN_S / 2)
@@ -85,8 +124,9 @@ def find_events(grid: np.ndarray, series: dict[int, np.ndarray], base: dict[int,
 
 
 def event_features(grid: np.ndarray, series: dict[int, np.ndarray], base: dict[int, float],
-                   start: float, end: float) -> np.ndarray:
-    """How the event ends, per receiver, relative to that receiver's baseline (NaN if missing)."""
+                   start: float, end: float, impact: dict[int, tuple[np.ndarray, np.ndarray]] | None = None) -> np.ndarray:
+    """How the event ends, per receiver, relative to that receiver's baseline (NaN if missing).
+    impact: rx -> impact_series(...), for `drop`."""
     out = []
     for r in RECEIVERS:
         if r not in series:
@@ -97,7 +137,8 @@ def event_features(grid: np.ndarray, series: dict[int, np.ndarray], base: dict[i
         end_peak = np.nanmax(m[tail]) if tail.any() else np.nan
         just_after = np.nanmedian(m[(grid > end) & (grid <= end + 0.7)])
         post = np.nanmedian(m[(grid >= end + 1.0) & (grid <= end + DECIDE_AFTER_S)])
-        out += [end_peak, (end_peak - just_after) / end_peak, post]
+        drop = drop_time(*impact[r], end) if impact and r in impact else np.nan
+        out += [end_peak, (end_peak - just_after) / end_peak, post, drop]
     return np.array(out, dtype=float)
 
 
@@ -118,9 +159,10 @@ def session_events(path: str | Path) -> list[Event]:
     s = load_session(path)
     t0 = max(rec.t[0] - s.offsets[rx] for rx, rec in s.recordings.items())
     t1 = min(rec.t[-1] - s.offsets[rx] for rx, rec in s.recordings.items())
-    series, grid = {}, None
+    series, impact, grid = {}, {}, None
     for rx, rec in sorted(s.recordings.items()):
         grid, series[rx] = motion_series(rec.t - s.offsets[rx], rec.csi, t0, t1)
+        impact[rx] = impact_series(rec.t - s.offsets[rx], rec.csi, t0, t1)
     base = {r: baseline(m) for r, m in series.items()}
     rounds = split_rounds(s.labels)
     round_start = [r[0][0] for r in rounds]
@@ -134,8 +176,22 @@ def session_events(path: str | Path) -> list[Event]:
         fall = any(l == "fall" and s0 <= b <= e + 2.5 and a < e for s0, e, l in s.labels)
         at_end = next((l for s0, e, l in s.labels if s0 <= b < e), "none")
         k = int(np.searchsorted(round_start, a, side="right"))
-        out.append(Event(a, b, event_features(grid, series, base, a, b), "fall" if fall else at_end, f"{sid}/r{k}"))
+        out.append(Event(a, b, event_features(grid, series, base, a, b, impact), "fall" if fall else at_end, f"{sid}/r{k}"))
     return out
+
+
+def augment(x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Receivers are interchangeable and may drop out: every order of the 3 receivers, each also with one
+    receiver missing (NaN). x: [n, len(FEATURE_NAMES)] grouped by receiver -> 24 x n rows."""
+    n, k = len(x), len(PER_RX)
+    z = np.concatenate([x.reshape(n, len(RECEIVERS), k)[:, list(o)].reshape(n, -1)
+                        for o in itertools.permutations(range(len(RECEIVERS)))])
+    out = [z]
+    for r in range(len(RECEIVERS)):
+        d = z.copy()
+        d[:, r * k:(r + 1) * k] = np.nan
+        out.append(d)
+    return np.concatenate(out), np.tile(y, 6 * (len(RECEIVERS) + 1))
 
 
 def make_model():
@@ -148,15 +204,23 @@ class FallEventModel:
         self.clf = make_model()
 
     def fit(self, x: np.ndarray, is_fall: np.ndarray) -> "FallEventModel":
+        x, is_fall = augment(self._log(x), np.asarray(is_fall))
         self.fill = np.nanmedian(x, axis=0)
         self.clf.fit(self._fill(x), is_fall)
         return self
+
+    @staticmethod
+    def _log(x: np.ndarray) -> np.ndarray:
+        x = np.array(x, dtype=float, ndmin=2)
+        cols = [i for i, n in enumerate(FEATURE_NAMES) if n.split("_", 1)[1] in LOG_FEATURES]
+        x[:, cols] = np.log(np.clip(x[:, cols], 1e-3, None))  # NaN (missing receiver) stays NaN
+        return x
 
     def _fill(self, x: np.ndarray) -> np.ndarray:  # a receiver that dropped out: its typical value
         return np.where(np.isfinite(x), x, self.fill)
 
     def proba(self, x: np.ndarray) -> np.ndarray:
-        return self.clf.predict_proba(self._fill(np.atleast_2d(x)))[:, 1]
+        return self.clf.predict_proba(self._fill(self._log(x)))[:, 1]
 
 
 class LiveFallEvents:
@@ -204,14 +268,16 @@ class LiveFallEvents:
         if min(len(q) for q in self._quiet.values()) < self.WARMUP_CALLS:
             self.waiting += 1
             return None
-        found = None
+        found, impact = None, None
         for a, b in find_events(grid, series, base):
             # an event cut by the moving 20 s window ends a little later each call: same event within MERGE_S
             if b <= self.done_until + MERGE_S or b + DECIDE_AFTER_S > now:
                 continue
+            if impact is None:  # only when something is judged: the 10 ms series costs more than the motion series
+                impact = {rx: impact_series(frames[rx][0], frames[rx][1], now - self.HISTORY_S, now) for rx in series}
             self.done_until = b
             self.judged += 1
-            x = event_features(grid, series, base, a, b)
+            x = event_features(grid, series, base, a, b, impact)
             p = float(self.model.proba(x)[0])
             self.recent.append({"start": round(a, 1), "end": round(b, 1), "p": round(p, 3),  # why it was (not) a fall
                                 **{n: None if not np.isfinite(v) else round(float(v), 2) for n, v in zip(FEATURE_NAMES, x)}})

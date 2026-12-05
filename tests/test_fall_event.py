@@ -50,3 +50,28 @@ def test_live_events_report_the_fall_once_after_the_stillness():
     assert 19 <= start <= 21 and 28.5 <= end <= 29.6  # walking and the fall are one event, ending with the fall
     assert end + fe.DECIDE_AFTER_S <= now <= end + fe.DECIDE_AFTER_S + 1.0
     assert p == 1.0
+
+
+def test_drop_time_is_short_for_an_abrupt_stop_and_long_for_a_slow_settle():
+    t = np.arange(0, 12, 0.01)
+    rng = np.random.default_rng(1)
+    base = 30 + 10 * np.sin(np.arange(N_SUB) * 0.3)
+
+    def csi(envelope):
+        amp = base * (1 + envelope[:, None] * rng.normal(0, 1, (len(t), N_SUB)))
+        return amp.astype(np.complex64)
+
+    abrupt = np.where((t >= 4) & (t < 5), 0.3, 0.01)  # burst, then still at once
+    slow = np.where((t >= 4) & (t < 5), 0.3, 0.01) + np.where(t >= 5, 0.3 * np.exp(-(t - 5) / 1.5), 0)
+    fast = fe.drop_time(*fe.impact_series(t, csi(abrupt), 0, 12), end=5.0)
+    settle = fe.drop_time(*fe.impact_series(t, csi(slow), 0, 12), end=5.0)
+    assert fast < 0.5 < 1.5 < settle
+
+
+def test_augment_permutes_receivers_and_drops_one():
+    k = len(fe.PER_RX)
+    x = np.concatenate([np.full(k, 1.0), np.full(k, 2.0), np.full(k, 3.0)])[None]
+    xa, ya = fe.augment(x, np.array([True]))
+    assert xa.shape == (24, 3 * k) and ya.all()
+    assert {tuple(r[::k]) for r in xa[:6]} == {(1, 2, 3), (1, 3, 2), (2, 1, 3), (2, 3, 1), (3, 1, 2), (3, 2, 1)}
+    assert np.isnan(xa[6:]).any(axis=1).all()
