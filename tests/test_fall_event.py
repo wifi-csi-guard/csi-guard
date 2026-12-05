@@ -75,3 +75,19 @@ def test_augment_permutes_receivers_and_drops_one():
     assert xa.shape == (24, 3 * k) and ya.all()
     assert {tuple(r[::k]) for r in xa[:6]} == {(1, 2, 3), (1, 3, 2), (2, 1, 3), (2, 3, 1), (3, 1, 2), (3, 2, 1)}
     assert np.isnan(xa[6:]).any(axis=1).all()
+
+
+def test_fast_paths_match_the_plain_computation():
+    """motion_series (running sums) = per-window loop; impact_series on [lo, hi] = that slice of the full call."""
+    t, csi = frames(np.random.default_rng(1), 40)
+    a = fe._shape(csi)
+    grid, m = fe.motion_series(t, csi, 5, 35)
+    for k in range(0, len(grid), 7):
+        i, j = np.searchsorted(t, grid[k] - fe.SPAN_S / 2), np.searchsorted(t, grid[k] + fe.SPAN_S / 2)
+        x = a[i:j]
+        assert np.isclose(m[k], np.mean(x.std(axis=0) / (x.mean(axis=0) + 1e-9)), rtol=1e-4)
+    g, d = fe.impact_series(t, csi, 0, 40)
+    gw, dw = fe.impact_series(t, csi, 0, 40, lo=25.0, hi=31.0, shape=a)
+    k = np.searchsorted(g, gw[0])
+    assert np.array_equal(g[k:k + len(gw)], gw) and np.allclose(d[k:k + len(dw)], dw, equal_nan=True)
+    assert gw[0] >= 25.0 and gw[-1] <= 31.0
