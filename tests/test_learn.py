@@ -52,3 +52,12 @@ def test_bad_run_keeps_the_deployed_model(tmp_path, monkeypatch):
     rec, _ = learn.learn(root, **paths)
     assert not rec["passed"] and not rec["deployed"] and not paths["model_path"].exists()
     assert (paths["history"] / f"fall_event-{rec['version']}.pkl").exists()  # kept for inspection anyway
+
+
+def test_learn_skips_excluded_bands_and_stale_feedback(tmp_path, monkeypatch):
+    root, paths = setup(tmp_path, monkeypatch)
+    (root / "S4" / "meta.json").write_text(json.dumps({"band": "2.4g"}))
+    paths["feedback"].write_text(json.dumps({"wall": 1, "id": 1, "action": "confirmed", "x": [0.0] * 9}) + "\n")
+    rec, _ = learn.learn(root, deploy=False, **paths)
+    assert "S4" not in rec["sessions"] and any(s.startswith("S4:") for s in rec["skipped"])
+    assert rec["feedback"] == 0  # features from before the feature set changed

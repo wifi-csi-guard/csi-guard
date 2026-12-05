@@ -44,6 +44,10 @@ HISTORY = Path("data/models/history")
 CACHE = Path("data/processed/event_cache")
 FEEDBACK = Path("data/processed/detections.jsonl")
 THRESHOLD = 0.7  # alert threshold when no model is deployed yet (the deployed one keeps its own)
+# 2.4 GHz sessions S201-S206: the motion index follows level steps, not movement (empty room 2-4x the quiet
+# level, label-vs-signal correlation 0.09-0.44 vs 0.64-0.83 at 5 GHz); training without them costs nothing
+# at 5 GHz (12-05). The data stays on the Drive; see data/PROTOCOL.md.
+EXCLUDED_BANDS = {"2.4g"}
 
 
 def session_dirs(root: str | Path) -> list[Path]:
@@ -77,7 +81,7 @@ def feedback_events(path: Path = FEEDBACK) -> list[fe.Event]:
                 continue
             r = json.loads(line)
             key = (r.get("wall"), r.get("id"))  # ids restart with every dashboard run
-            if r.get("action") in ("confirmed", "false_alarm") and r.get("x"):
+            if r.get("action") in ("confirmed", "false_alarm") and r.get("x") and len(r["x"]) == len(fe.FEATURE_NAMES):
                 last[key] = r
             else:
                 last.pop(key, None)  # set back to "not handled"
@@ -132,6 +136,10 @@ def learn(root: str | Path, feedback: Path = FEEDBACK, model_path: Path = MODEL,
     t0 = time.time()
     events, used, skipped = [], [], []
     for p in session_dirs(root):
+        band = json.loads((p / "meta.json").read_text(encoding="utf-8")).get("band")
+        if band in EXCLUDED_BANDS:
+            skipped.append(f"{p.name}: {band} 제외")
+            continue
         try:
             ev = cached_events(p, cache)
         except Exception as e:  # unreadable or label-less session: report, don't stop learning
