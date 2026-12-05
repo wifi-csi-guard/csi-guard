@@ -75,7 +75,13 @@ def _frames_since(st, now: float, seconds: float) -> tuple[np.ndarray, np.ndarra
     frames = [f for f in list(st.frames) if now - f.meta["host_t"] <= seconds]  # list(): one copy of the deque
     if not frames:
         return np.empty(0), np.empty((0, 0), np.complex64)
-    return np.array([f.meta["host_t"] for f in frames]), np.stack([f.csi for f in frames])
+    # the ESP's own packet times, shifted onto the host clock (as load_session does offline): host receive
+    # times jitter by tens of ms, which faked abrupt stops at 10 ms resolution (live `drop` ~0.4 s vs 2-5 s)
+    dev, host = np.array([f.t for f in frames]), np.array([f.meta["host_t"] for f in frames])
+    t = dev - np.median(dev - host)
+    order = np.argsort(t, kind="stable")
+    keep = order[np.concatenate([[True], np.diff(t[order]) > 0])]
+    return t[keep], np.stack([frames[i].csi for i in keep])
 
 
 class StateConfirmer:
